@@ -1,0 +1,156 @@
+{
+  "manifestVersion": 2,
+  "id": "paddle",
+  "name": "Paddle",
+  "version": "1.0.0",
+  "author": "Innovayse",
+  "description": "Card and wallet payments through Paddle Billing as merchant of record, with refunds and webhook signature verification.",
+  "type": "Payment",
+  "category": "Payment Gateways",
+  "color": "#0b1220",
+  "tags": ["payments", "checkout", "merchant-of-record", "paddle"],
+  "icon": "assets/icon.svg",
+  "entryPoint": "Innovayse.Hostpanel.Plugins.Paddle.Application.PaddlePaymentGateway",
+  "sdkVersion": "1.0",
+  "license": "Proprietary",
+  "minHostVersion": "0.4.0",
+  "permissions": [],
+  "documentationUrl": "https://github.com/innovayse/hostpanel-paddle#readme",
+  "supportUrl": "https://github.com/innovayse/hostpanel-paddle/issues",
+  "showInIntegrations": true,
+  "integrationsCategory": "Payment Gateways",
+  "capabilities": [
+    "endpoints"
+  ],
+  "api": {
+    "callbacks": [
+      { "method": "post", "path": "/webhook" }
+    ]
+  },
+  "externalOrigins": [
+    "https://pay.paddle.io",
+    "https://sandbox-pay.paddle.io",
+    "https://buy.paddle.com",
+    "https://sandbox-buy.paddle.com"
+  ],
+  "settings": [
+    {
+      "key": "api_key",
+      "label": "setting.apiKey",
+      "type": "secret",
+      "required": true,
+      "description": "setting.apiKey.help"
+    },
+    {
+      "key": "webhook_secret",
+      "label": "setting.webhookSecret",
+      "type": "secret",
+      "required": false,
+      "description": "setting.webhookSecret.help"
+    },
+    {
+      "key": "mode",
+      "label": "setting.mode",
+      "type": "select",
+      "required": true,
+      "default": "sandbox",
+      "description": "setting.mode.help",
+      "options": [
+        { "value": "sandbox", "label": "Sandbox (test)" },
+        { "value": "live", "label": "Live (real money)" }
+      ]
+    },
+    {
+      "key": "currency",
+      "label": "setting.currency",
+      "type": "select",
+      "required": true,
+      "default": "USD",
+      "description": "setting.currency.help",
+      "options": [
+        { "value": "AUD", "label": "AUD" },
+        { "value": "BRL", "label": "BRL" },
+        { "value": "CAD", "label": "CAD" },
+        { "value": "CHF", "label": "CHF" },
+        { "value": "CNY", "label": "CNY" },
+        { "value": "CZK", "label": "CZK" },
+        { "value": "DKK", "label": "DKK" },
+        { "value": "EUR", "label": "EUR" },
+        { "value": "GBP", "label": "GBP" },
+        { "value": "HKD", "label": "HKD" },
+        { "value": "ILS", "label": "ILS" },
+        { "value": "INR", "label": "INR" },
+        { "value": "JPY", "label": "JPY" },
+        { "value": "KRW", "label": "KRW" },
+        { "value": "MXN", "label": "MXN" },
+        { "value": "NOK", "label": "NOK" },
+        { "value": "NZD", "label": "NZD" },
+        { "value": "PLN", "label": "PLN" },
+        { "value": "SEK", "label": "SEK" },
+        { "value": "SGD", "label": "SGD" },
+        { "value": "THB", "label": "THB" },
+        { "value": "TRY", "label": "TRY" },
+        { "value": "UAH", "label": "UAH" },
+        { "value": "USD", "label": "USD" },
+        { "value": "ZAR", "label": "ZAR" }
+      ]
+    },
+    {
+      "key": "tax_category",
+      "label": "setting.taxCategory",
+      "type": "select",
+      "required": true,
+      "default": "standard",
+      "description": "setting.taxCategory.help",
+      "options": [
+        { "value": "standard", "label": "Standard" },
+        { "value": "digital-goods", "label": "Digital goods" },
+        { "value": "saas", "label": "SaaS" },
+        { "value": "website-hosting", "label": "Website hosting" },
+        { "value": "professional-services", "label": "Professional services" },
+        { "value": "software-programming-services", "label": "Software programming services" },
+        { "value": "implementation-services", "label": "Implementation services" },
+        { "value": "training-services", "label": "Training services" },
+        { "value": "ebooks", "label": "Ebooks" }
+      ]
+    }
+  ],
+  "locales": {
+    "en": {
+      "setting.apiKey": "API key",
+      "setting.apiKey.help": "A server-side API key created in Paddle under Developer tools, Authentication. Use a sandbox key while the mode is Sandbox.",
+      "setting.webhookSecret": "Webhook secret",
+      "setting.webhookSecret.help": "The secret key of the notification destination you created in Paddle for /api/plugins/paddle/callback/webhook. Needed to verify the signature of every webhook delivery; without it deliveries are refused.",
+      "setting.mode": "Mode",
+      "setting.mode.help": "Sandbox sends every call to Paddle's sandbox and moves no money. Switch to Live only with a live API key.",
+      "setting.currency": "Currency",
+      "setting.currency.help": "The one currency this plugin charges in. Invoices in any other currency are not offered Paddle.",
+      "setting.taxCategory": "Tax category",
+      "setting.taxCategory.help": "The tax category of the product Paddle creates for each invoice. Paddle is the merchant of record and works the tax out from it; the category must be approved on your Paddle account."
+    },
+    "ru": {
+      "setting.apiKey": "API-ключ",
+      "setting.apiKey.help": "Серверный API-ключ, созданный в Paddle в разделе Developer tools, Authentication. Пока выбран режим Sandbox, используйте ключ песочницы.",
+      "setting.webhookSecret": "Секрет вебхука",
+      "setting.webhookSecret.help": "Секретный ключ получателя уведомлений, созданного в Paddle для /api/plugins/paddle/callback/webhook. Нужен для проверки подписи каждой доставки вебхука; без него доставки отклоняются.",
+      "setting.mode": "Режим",
+      "setting.mode.help": "Sandbox отправляет все запросы в песочницу Paddle и не двигает деньги. Переключайтесь на Live только с боевым ключом.",
+      "setting.currency": "Валюта",
+      "setting.currency.help": "Единственная валюта, в которой плагин принимает платежи. Счета в другой валюте не получают Paddle.",
+      "setting.taxCategory": "Налоговая категория",
+      "setting.taxCategory.help": "Налоговая категория продукта, который Paddle создаёт для каждого счёта. Paddle является продавцом по записи и считает налог по ней; категория должна быть одобрена в вашем аккаунте Paddle."
+    },
+    "hy": {
+      "setting.apiKey": "API բանալի",
+      "setting.apiKey.help": "Paddle-ում Developer tools, Authentication բաժնում ստեղծված սերվերային API բանալի։ Sandbox ռեժիմում օգտագործեք փորձարկման բանալին։",
+      "setting.webhookSecret": "Webhook գաղտնիք",
+      "setting.webhookSecret.help": "Paddle-ում /api/plugins/paddle/callback/webhook հասցեի համար ստեղծված ծանուցման ստացողի գաղտնի բանալին։ Պետք է յուրաքանչյուր webhook-ի ստորագրությունը ստուգելու համար, առանց դրա առաքումները մերժվում են։",
+      "setting.mode": "Ռեժիմ",
+      "setting.mode.help": "Sandbox ռեժիմը բոլոր հարցումները ուղարկում է Paddle-ի փորձարկման միջավայր և գումար չի տեղափոխում։ Live անցեք միայն իրական բանալիով։",
+      "setting.currency": "Արժույթ",
+      "setting.currency.help": "Միակ արժույթը, որով plugin-ը վճարում է ընդունում։ Այլ արժույթով հաշիվներին Paddle չի առաջարկվում։",
+      "setting.taxCategory": "Հարկային կատեգորիա",
+      "setting.taxCategory.help": "Paddle-ի յուրաքանչյուր հաշվի համար ստեղծած ապրանքի հարկային կատեգորիան։ Paddle-ը merchant of record է և հարկը հաշվում է դրանով. կատեգորիան պետք է հաստատված լինի ձեր Paddle հաշվում։"
+    }
+  }
+}
