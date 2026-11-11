@@ -70,7 +70,8 @@ internal static class PaddleSamples
     public static string AdjustmentList(bool hasMore, params string[] objects)
     {
         var more = hasMore ? "true" : "false";
-        return $$$"""{"data":[{{{string.Join(",", objects)}}}],"meta":{"request_id":"req-4","pagination":{"per_page":200,"has_more":{{{more}}}}}}""";
+        var data = string.Join(",", objects);
+        return "{\"data\":[" + data + "],\"meta\":{\"request_id\":\"req-4\",\"pagination\":{\"per_page\":200,\"has_more\":" + more + "}}}";
     }
 
     /// <summary>Builds a Paddle error body.</summary>
