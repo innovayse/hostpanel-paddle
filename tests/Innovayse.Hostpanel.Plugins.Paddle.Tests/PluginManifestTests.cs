@@ -10,27 +10,27 @@ using Innovayse.Hostpanel.Plugins.Paddle.Application;
 using Innovayse.Hostpanel.Plugins.Paddle.Domain;
 using Innovayse.Hostpanel.Plugins.Paddle.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.Paddle.Infrastructure.Configuration;
+using Innovayse.Hostpanel.Plugins.Paddle.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.Paddle.Tests;
 
 /// <summary>The shipped <c>plugin.json</c>: it must read as the SDK's manifest and agree with the code.</summary>
 public sealed class PluginManifestTests
 {
+    /// <summary>The SHA-256 of the official logo shapes, each as <c>fill|path data</c>, joined by a line feed, in file order.</summary>
+    private const string OfficialLogoShapesDigest = "fa68521f06673f25921b9482ed347fc296557181a26bbc185964e82e97f3c3f4";
+
     /// <summary>Reads the manifest the way the SDK types describe it: camelCase names, enum names in any case.</summary>
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
     {
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
     };
 
-    /// <summary>The SHA-256 of the official logo shapes, each as <c>fill|path data</c>, joined by a line feed, in file order.</summary>
-    private const string OfficialLogoShapesDigest = "fa68521f06673f25921b9482ed347fc296557181a26bbc185964e82e97f3c3f4";
-
-    /// <summary>Loads the manifest copied next to the test assembly.</summary>
+    /// <summary>Loads the manifest as written in the repository.</summary>
     /// <returns>The manifest.</returns>
     private static PluginManifest Load()
     {
-        var text = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "plugin.json"));
-        return JsonSerializer.Deserialize<PluginManifest>(text, Options)!;
+        return JsonSerializer.Deserialize<PluginManifest>(PluginFiles.ReadManifestText(), Options)!;
     }
 
     /// <summary>The manifest declares version 2, a payment plugin, and the id the code reads its settings under.</summary>
@@ -131,15 +131,29 @@ public sealed class PluginManifestTests
         Assert.Equal(read, declared);
     }
 
-    /// <summary>The currency select offers each currency once, and every one it offers is a currency the code charges in.</summary>
+    /// <summary>The currency select offers exactly the currencies the code charges in: each one is known to the code, and the code knows no three letter currency the select leaves out.</summary>
     [Fact]
-    public void Manifest_OffersOnlyCurrenciesTheCodeChargesIn()
+    public void Manifest_CurrencySelect_OffersExactlyTheCurrenciesTheCodeChargesIn()
     {
-        var offered = Load().GetSettings().Single(s => s.Key == PaddleConfigKeys.Currency).Options.Select(o => o.Value).ToList();
+        var offered = Load().GetSettings().Single(s => s.Key == PaddleConfigKeys.Currency).Options.Select(o => o.Value).OrderBy(v => v, StringComparer.Ordinal).ToList();
+        var known = new List<string>();
+        for (var first = 'A'; first <= 'Z'; first++)
+        {
+            for (var second = 'A'; second <= 'Z'; second++)
+            {
+                for (var third = 'A'; third <= 'Z'; third++)
+                {
+                    var alpha = new string([first, second, third]);
+                    if (PaddleCurrencies.FromAlpha(alpha) is not null)
+                    {
+                        known.Add(alpha);
+                    }
+                }
+            }
+        }
 
         Assert.NotEmpty(offered);
-        Assert.Equal(offered.Count, offered.Distinct().Count());
-        Assert.All(offered, alpha => Assert.NotNull(PaddleCurrencies.FromAlpha(alpha)));
+        Assert.Equal(known, offered);
     }
 
     /// <summary>The tax category select offers exactly the categories the code can write.</summary>
@@ -217,7 +231,7 @@ public sealed class PluginManifestTests
     [Fact]
     public void Manifest_IconIsAPlainSvgInsideThePackage()
     {
-        using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "plugin.json")));
+        using var manifest = PluginFiles.ReadManifest();
         var icon = manifest.RootElement.GetProperty("icon").GetString();
 
         Assert.Equal("assets/icon.svg", icon);

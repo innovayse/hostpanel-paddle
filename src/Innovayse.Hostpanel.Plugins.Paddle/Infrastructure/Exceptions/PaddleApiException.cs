@@ -55,7 +55,7 @@ internal sealed class PaddleApiException : Exception
         var reason = kind switch
         {
             PaddleFailureKind.Transport => "no usable response",
-            PaddleFailureKind.Refused => $"HTTP {httpStatus}",
+            PaddleFailureKind.Refused or PaddleFailureKind.NotFound => $"HTTP {httpStatus}",
             PaddleFailureKind.UnreadableAnswer => "unreadable answer",
             PaddleFailureKind.IncompleteRefundList => "the refund list is incomplete",
             PaddleFailureKind.RefundNotDone => "the refund was not made",

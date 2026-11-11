@@ -9,6 +9,9 @@ internal enum PaddleFailureKind
     /// <summary>Paddle answered with a failure status.</summary>
     Refused = 2,
 
+    /// <summary>Paddle answered that it does not know the resource, so the call can never succeed as asked.</summary>
+    NotFound = 6,
+
     /// <summary>Paddle answered with success, but the answer is not the JSON the call promises.</summary>
     UnreadableAnswer = 3,
 

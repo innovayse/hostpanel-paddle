@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -62,16 +63,16 @@ internal sealed class PaddleApiClient : IPaddleApi
         PaymentInstruction instruction, PaddleCurrency currency, PaddleTaxCategory taxCategory, CancellationToken ct)
     {
         var body = PaddleRequests.CreateTransaction(instruction, currency, taxCategory);
-        var text = await SendAsync(HttpMethod.Post, PaddleEndpoints.Transactions, "create transaction", body, ct);
-        return Read<PaddleTransactionWire>(text, "create transaction").ToDomain();
+        var text = await SendAsync(HttpMethod.Post, PaddleEndpoints.Transactions, PaddleOperations.CreateTransaction, body, ct);
+        return Read<PaddleTransactionWire>(text, PaddleOperations.CreateTransaction).ToDomain();
     }
 
     /// <inheritdoc/>
     /// <exception cref="PaddleApiException">Paddle refused the call or could not be reached.</exception>
     public async Task<PaddleTransaction> GetTransactionAsync(string transactionId, CancellationToken ct)
     {
-        var text = await SendAsync(HttpMethod.Get, PaddleEndpoints.Transaction(transactionId), "get transaction", null, ct);
-        return Read<PaddleTransactionWire>(text, "get transaction").ToDomain();
+        var text = await SendAsync(HttpMethod.Get, PaddleEndpoints.Transaction(transactionId), PaddleOperations.GetTransaction, null, ct);
+        return Read<PaddleTransactionWire>(text, PaddleOperations.GetTransaction).ToDomain();
     }
 
     /// <inheritdoc/>
@@ -81,11 +82,11 @@ internal sealed class PaddleApiClient : IPaddleApi
     /// </exception>
     public async Task<IReadOnlyList<PaddleAdjustment>> ListRefundsAsync(string transactionId, CancellationToken ct)
     {
-        var text = await SendAsync(HttpMethod.Get, PaddleEndpoints.RefundsOf(transactionId), "list refunds", null, ct);
-        var page = ReadEnvelope<IReadOnlyList<PaddleAdjustmentWire>>(text, "list refunds");
+        var text = await SendAsync(HttpMethod.Get, PaddleEndpoints.RefundsOf(transactionId), PaddleOperations.ListRefunds, null, ct);
+        var page = ReadEnvelope<IReadOnlyList<PaddleAdjustmentWire>>(text, PaddleOperations.ListRefunds);
         if (page.Meta?.Pagination?.HasMore == true)
         {
-            throw new PaddleApiException("list refunds", PaddleFailureKind.IncompleteRefundList, requestId: page.Meta.RequestId);
+            throw new PaddleApiException(PaddleOperations.ListRefunds, PaddleFailureKind.IncompleteRefundList, requestId: page.Meta.RequestId);
         }
 
         return (page.Data ?? []).Select(a => a.ToDomain()).ToList();
@@ -96,8 +97,8 @@ internal sealed class PaddleApiClient : IPaddleApi
     public async Task<PaddleAdjustment> CreateRefundAsync(string transactionId, string lineItemId, long amountMinor, string reason, CancellationToken ct)
     {
         var body = PaddleRequests.Refund(transactionId, lineItemId, amountMinor, reason);
-        var text = await SendAsync(HttpMethod.Post, PaddleEndpoints.Adjustments, "create refund", body, ct);
-        return Read<PaddleAdjustmentWire>(text, "create refund").ToDomain();
+        var text = await SendAsync(HttpMethod.Post, PaddleEndpoints.Adjustments, PaddleOperations.CreateRefund, body, ct);
+        return Read<PaddleAdjustmentWire>(text, PaddleOperations.CreateRefund).ToDomain();
     }
 
     /// <summary>Sends an authorised call and returns the body of a success answer.</summary>
@@ -171,7 +172,10 @@ internal sealed class PaddleApiClient : IPaddleApi
             httpStatus,
             code,
             requestId);
-        return new PaddleApiException(operation, PaddleFailureKind.Refused, httpStatus, code, requestId);
+        return new PaddleApiException(operation, httpStatus == (int)HttpStatusCode.NotFound ? PaddleFailureKind.NotFound : PaddleFailureKind.Refused,
+            httpStatus,
+            code,
+            requestId);
     }
 
     /// <summary>Reads a success body into its envelope.</summary>

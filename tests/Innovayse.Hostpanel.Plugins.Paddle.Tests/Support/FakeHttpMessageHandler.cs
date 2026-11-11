@@ -32,6 +32,22 @@ internal sealed class FakeHttpMessageHandler : HttpMessageHandler
         queue.Enqueue(new FakeReply(status, body));
     }
 
+    /// <summary>Sets up a route that fails the way a broken connection or a timeout does, by throwing instead of answering.</summary>
+    /// <param name="method">The HTTP method of the route.</param>
+    /// <param name="path">The absolute path of the route, without the query.</param>
+    /// <param name="failure">The exception to throw.</param>
+    public void Fail(HttpMethod method, string path, Exception failure)
+    {
+        var key = $"{method} {path}";
+        if (!_routes.TryGetValue(key, out var queue))
+        {
+            queue = new Queue<FakeReply>();
+            _routes[key] = queue;
+        }
+
+        queue.Enqueue(new FakeReply(HttpStatusCode.InternalServerError, string.Empty, failure));
+    }
+
     /// <summary>Counts the requests received on a route.</summary>
     /// <param name="method">The HTTP method of the route.</param>
     /// <param name="path">The absolute path of the route.</param>
@@ -47,6 +63,8 @@ internal sealed class FakeHttpMessageHandler : HttpMessageHandler
     /// <returns>The canned response.</returns>
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
+        // A real handler stops for a token that is already cancelled; the fake does the same so cancellation can be tested.
+        cancellationToken.ThrowIfCancellationRequested();
         var uri = request.RequestUri!;
         var headers = request.Headers.Concat(request.Content?.Headers ?? Enumerable.Empty<KeyValuePair<string, IEnumerable<string>>>())
             .ToDictionary(h => h.Key, h => string.Join(",", h.Value), StringComparer.OrdinalIgnoreCase);
@@ -60,6 +78,11 @@ internal sealed class FakeHttpMessageHandler : HttpMessageHandler
         }
 
         var reply = queue.Count > 1 ? queue.Dequeue() : queue.Peek();
+        if (reply.Throws is not null)
+        {
+            throw reply.Throws;
+        }
+
         return new HttpResponseMessage(reply.Status)
         {
             Content = new StringContent(reply.Body, Encoding.UTF8, "application/json"),

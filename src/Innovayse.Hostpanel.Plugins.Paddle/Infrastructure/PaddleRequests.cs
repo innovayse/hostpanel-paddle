@@ -17,9 +17,6 @@ internal static class PaddleRequests
     /// </summary>
     private const string TaxInclusive = "internal";
 
-    /// <summary>The adjustment action that returns money to the payer.</summary>
-    public const string RefundAction = "refund";
-
     /// <summary>The only quantity of the item: an invoice is one thing, so the price allows exactly one and the item asks for one.</summary>
     private const int SingleQuantity = 1;
 
@@ -96,7 +93,7 @@ internal static class PaddleRequests
         };
         var body = new JsonObject
         {
-            ["action"] = RefundAction,
+            ["action"] = PaddleAdjustmentActions.Refund,
             ["type"] = PartialType,
             ["reason"] = reason,
             ["transaction_id"] = transactionId,

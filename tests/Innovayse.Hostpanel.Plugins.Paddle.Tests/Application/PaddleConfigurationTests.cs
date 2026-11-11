@@ -32,6 +32,7 @@ public sealed class PaddleConfigurationTests
 
         await harness.Gateway.GetStatusAsync(PaddleSamples.TransactionId, CancellationToken.None);
 
+        Assert.NotEmpty(harness.Handler.Requests);
         Assert.All(harness.Handler.Requests, r => Assert.Equal(host, r.Host));
     }
 

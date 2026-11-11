@@ -11,13 +11,28 @@ public sealed class PaddleRefundLedgerTests
     /// <summary>The reason the plugin writes for <see cref="RefundId"/>.</summary>
     private static readonly string Reason = PaddleRefundLedger.ReasonFor(RefundId);
 
-    /// <summary>The reason names the refund id, and a refund without an id (null) gets a reason that names none, and an empty id is refused.</summary>
+    /// <summary>The reason of a refund names its refund id.</summary>
     [Fact]
-    public void ReasonFor_NamesTheRefundIdWhenThereIsOne()
+    public void ReasonFor_WithARefundId_NamesIt()
     {
         Assert.EndsWith(RefundId, Reason, StringComparison.Ordinal);
+    }
+
+    /// <summary>A refund without a refund id (null) gets a reason that names none.</summary>
+    [Fact]
+    public void ReasonFor_WithoutARefundId_NamesNone()
+    {
         Assert.DoesNotContain("reference", PaddleRefundLedger.ReasonFor(null), StringComparison.Ordinal);
-        Assert.Throws<ArgumentException>(() => PaddleRefundLedger.ReasonFor(" "));
+    }
+
+    /// <summary>An empty or white space refund id is refused, because only null means there is no refund id.</summary>
+    /// <param name="refundId">The refund id.</param>
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    public void ReasonFor_WithAnEmptyRefundId_IsRefused(string refundId)
+    {
+        Assert.Throws<ArgumentException>(() => PaddleRefundLedger.ReasonFor(refundId));
     }
 
     /// <summary>With no refund on record nothing is earlier.</summary>
@@ -59,12 +74,19 @@ public sealed class PaddleRefundLedgerTests
         Assert.Null(PaddleRefundLedger.FindEarlier(adjustments, RefundId));
     }
 
+    /// <summary>An adjustment waiting for approval, or approved, stands as a refund.</summary>
+    [Fact]
+    public void Counts_ForAStandingAdjustment_IsTrue()
+    {
+        Assert.True(PaddleRefundLedger.Counts(new PaddleAdjustment("adj_1", "pending_approval", "400", null)));
+        Assert.True(PaddleRefundLedger.Counts(new PaddleAdjustment("adj_2", "approved", "400", null)));
+    }
+
     /// <summary>A rejected or reversed adjustment never counts as a refund.</summary>
     [Fact]
-    public void Counts_IsFalseForRejectedAndReversedAdjustments()
+    public void Counts_ForARejectedOrReversedAdjustment_IsFalse()
     {
         Assert.False(PaddleRefundLedger.Counts(new PaddleAdjustment("adj_1", "rejected", "400", null)));
         Assert.False(PaddleRefundLedger.Counts(new PaddleAdjustment("adj_2", "reversed", "400", null)));
-        Assert.True(PaddleRefundLedger.Counts(new PaddleAdjustment("adj_3", "pending_approval", "400", null)));
     }
 }

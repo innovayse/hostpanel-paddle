@@ -34,9 +34,6 @@ public sealed class PaddlePaymentGateway : PaymentGatewayBase, IPaymentPlugin
     /// <summary>The <c>mode</c> setting value that selects Paddle's live environment.</summary>
     private const string LiveModeName = "live";
 
-    /// <summary>The HTTP status Paddle answers for a transaction it does not know.</summary>
-    private const int NotFoundStatus = 404;
-
     /// <summary>Structured logger, also passed through to the API client.</summary>
     private readonly ILogger<PaddlePaymentGateway> _logger;
 
@@ -90,7 +87,7 @@ public sealed class PaddlePaymentGateway : PaymentGatewayBase, IPaymentPlugin
             throw new InvalidOperationException("Paddle: the checkout address does not open the transaction that was created.");
         }
 
-        return new PaymentSession(transaction.Id, transaction.CheckoutUrl!);
+        return new PaymentSession(transaction.Id, transaction.CheckoutUrl);
     }
 
     /// <inheritdoc/>
@@ -103,13 +100,13 @@ public sealed class PaddlePaymentGateway : PaymentGatewayBase, IPaymentPlugin
         {
             transaction = await CreateClient().GetTransactionAsync(gatewayOrderId, ct);
         }
-        catch (PaddleApiException ex) when (ex.HttpStatus == NotFoundStatus)
+        catch (PaddleApiException ex) when (ex.Kind == PaddleFailureKind.NotFound)
         {
             return PaddleTransactionStatusMapper.NotFound(ex.ErrorCode).Status;
         }
 
         var reading = PaddleTransactionStatusMapper.Map(transaction, gatewayOrderId, ConfiguredCurrency());
-        if (reading.Outcome == PaddlePaymentOutcome.PaidAnswerUnusable)
+        if (reading.PaidAnswerUnusable)
         {
             _logger.LogWarning(
                 "Paddle reports transaction {TransactionId} as paid, but the answer does not match the request or carries no usable amount, so it is kept pending",
@@ -124,9 +121,9 @@ public sealed class PaddlePaymentGateway : PaymentGatewayBase, IPaymentPlugin
     /// This overload carries no refund id, so it cannot tell a retry from a new refund and always makes one. The host calls
     /// <see cref="RefundAsync(RefundInstruction, CancellationToken)"/> instead.
     /// </remarks>
-    public async Task<string> RefundAsync(string gatewayOrderId, long amountMinor, CancellationToken ct)
+    public Task<string> RefundAsync(string gatewayOrderId, long amountMinor, CancellationToken ct)
     {
-        return await RefundCoreAsync(gatewayOrderId, amountMinor, null, ct);
+        return RefundCoreAsync(gatewayOrderId, amountMinor, null, ct);
     }
 
     /// <inheritdoc/>
@@ -180,7 +177,7 @@ public sealed class PaddlePaymentGateway : PaymentGatewayBase, IPaymentPlugin
         if (string.IsNullOrEmpty(adjustment.Id) || !PaddleRefundLedger.Counts(adjustment))
         {
             _logger.LogWarning("Paddle refund of transaction {TransactionId} ended with status {Status}", gatewayOrderId, adjustment.Status);
-            throw new PaddleApiException("create refund", PaddleFailureKind.RefundNotDone);
+            throw new PaddleApiException(PaddleOperations.CreateRefund, PaddleFailureKind.RefundNotDone);
         }
 
         return adjustment.Id;

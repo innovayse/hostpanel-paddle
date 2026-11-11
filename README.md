@@ -28,7 +28,7 @@ account, so pick one your account may sell.
 | Host operation | Paddle API | Notes |
 |---|---|---|
 | Start a payment | `POST /transactions` | One item with a non-catalog price and product (created inline for this transaction), quantity one, automatic collection, tax inclusive, in the configured currency. The amount is the invoice amount in minor units, written as Paddle's text of the currency's lowest denomination. The payer is sent to `checkout.url`, which Paddle builds from the default payment link of your account. The address must be `https`, carry no credentials and carry `_ptxn=<transaction id>` for the transaction just created, or the payment is refused with an error saying the checkout address does not open the transaction. The host name is not pinned to a Paddle domain: see "Checkout address" below. |
-| Read the status | `GET /transactions/{id}` | `paid` and `completed` are `Paid` only when the answer is the one asked for: the transaction id equals the requested one, the currency is the configured currency and the total is a positive whole amount. Then the transaction id is the transaction id and the total and currency are reported for the host to compare with the invoice. A paid answer that fails any of these is kept pending and a warning is logged, so a payment is never credited without an amount. `canceled` is declined. `draft`, `ready`, `billed`, `past_due` and every unknown word are pending, so an unknown status never counts as paid. A transaction id Paddle does not know (404) is declined; an outage is raised so the host asks again. |
+| Read the status | `GET /transactions/{id}` | A paid or completed transaction that passes the checks in "Settlement" is `Paid`, with the transaction id, the total and the currency for the host to compare with the invoice. `canceled` is declined. Every other status, known or not, is pending, so an unknown status never counts as paid. A transaction id Paddle does not know (404) is declined; an outage is raised so the host asks again. |
 | Refund | `GET /transactions/{id}`, `GET /adjustments`, then `POST /adjustments` | A partial refund adjustment (`action: refund`) on the transaction's line item for the exact amount. `pending_approval` and `approved` are accepted; `rejected`, `reversed` and unknown statuses are raised, never reported as done. |
 
 Amounts: Paddle takes an amount as a string of the currency's lowest denomination, the same unit as the host's minor units,
@@ -68,7 +68,8 @@ payment link in the Paddle dashboard to the domain you want.
 Payments settle only through the host's status polling: the host calls `GetStatusAsync`, which reads Paddle's own state of the
 transaction every time. The plugin takes no webhook: a notification could only repeat what the status call already reads from Paddle, and
 the plugin would act on nothing in it. A paid status is trusted only when the answer names the requested transaction, the
-configured currency and a positive total.
+configured currency and a positive total; a paid answer that fails any of these stays pending and a warning is logged, so a
+payment is never credited without an amount.
 
 ## Refunds and cancelling
 
@@ -77,8 +78,7 @@ is written into the adjustment's reason (`Refund issued by the merchant, referen
 the refund adjustments of the transaction and answers the standing one (waiting for approval or approved) whose reason names
 the same refund id, exactly, instead of creating another. No other adjustment is taken for it, so a refund made by hand in
 the Paddle dashboard is never mistaken for the host's.
-The reason may be shown to the payer by Paddle. If Paddle holds more refunds than one page of 200, the plugin fails closed rather than
-guess. The overload without a refund id cannot tell a retry from a new refund and always creates one.
+If Paddle holds more refunds than one page of 200, the plugin fails closed rather than guess. The overload without a refund id cannot tell a retry from a new refund and always creates one.
 
 The plugin does not implement `IPaymentCancelPlugin`: an unpaid transaction needs no call and lapses on Paddle's side.
 
@@ -158,6 +158,8 @@ Confirm it with a sandbox account before going live:
 - A refund of a transaction that is `paid` but not yet `completed` may be refused by Paddle until it completes; the plugin
   raises Paddle's refusal and the host retries.
 - Listing adjustments with `transaction_id`, `action=refund` and `order_by=id[ASC]` returns the oldest first.
+- The reason written on a refund adjustment, which carries the host refund id, may be shown to the payer by Paddle, and Paddle
+  accepts a reason of that length.
 - The success redirect of the checkout brings the payer back to the panel; the plugin does not send a return address.
 - The currencies in the `currency` setting are all accepted for checkout by your account and take amounts in the minor unit.
 

@@ -19,12 +19,12 @@ public sealed class PaddleCheckoutUrlsTests
     [Theory]
     [InlineData(null)]
     [InlineData("")]
-    [InlineData("/pay?_ptxn=txn_01h8bxpvx398a7zbawb5f2z0td")]
-    [InlineData("http://pay.paddle.io/x?_ptxn=txn_01h8bxpvx398a7zbawb5f2z0td")]
-    [InlineData("https://user:pass@pay.paddle.io/x?_ptxn=txn_01h8bxpvx398a7zbawb5f2z0td")]
+    [InlineData("/pay?_ptxn=" + PaddleSamples.TransactionId)]
+    [InlineData("http://pay.paddle.io/x?_ptxn=" + PaddleSamples.TransactionId)]
+    [InlineData("https://user:pass@pay.paddle.io/x?_ptxn=" + PaddleSamples.TransactionId)]
     [InlineData("https://pay.paddle.io/x?_ptxn=txn_other")]
     [InlineData("https://pay.paddle.io/x")]
-    [InlineData("https://pay.paddle.io/x?other=txn_01h8bxpvx398a7zbawb5f2z0td")]
+    [InlineData("https://pay.paddle.io/x?other=" + PaddleSamples.TransactionId)]
     public void Opens_RefusesAnythingElse(string? url)
     {
         Assert.False(PaddleCheckoutUrls.Opens(url, PaddleSamples.TransactionId));

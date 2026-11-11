@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Innovayse.Hostpanel.Plugins.Paddle.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.Paddle.Tests;
 
@@ -24,34 +25,11 @@ public sealed class ReleaseMetadataTests
     /// <summary>A strict <c>major.minor.patch</c> version, the only form the host range accepts.</summary>
     private static readonly Regex StrictVersion = new(@"^\d+\.\d+\.\d+$", RegexOptions.CultureInvariant);
 
-    /// <summary>The heading of a released version in the changelog, <c>## [x.y.z]</c>, followed by anything.</summary>
-    private static readonly Regex VersionHeading = new(@"^## \[(\d+\.\d+\.\d+)\]", RegexOptions.CultureInvariant);
-
-    /// <summary>Finds the repository root: the nearest folder above the test output that holds a solution file.</summary>
-    /// <returns>The repository root folder.</returns>
-    private static string RepositoryRoot()
-    {
-        var folder = new DirectoryInfo(AppContext.BaseDirectory);
-        while (folder is not null && folder.GetFiles("*.sln").Length == 0)
-        {
-            folder = folder.Parent;
-        }
-
-        return folder?.FullName ?? throw new InvalidOperationException("The repository root was not found above the test output.");
-    }
-
-    /// <summary>Reads the manifest as written in the repository.</summary>
-    /// <returns>The parsed manifest; the caller disposes it.</returns>
-    private static JsonDocument ReadManifest()
-    {
-        return JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Innovayse.Hostpanel.Plugins.Paddle", "plugin.json")));
-    }
-
     /// <summary>Reads the lines of the changelog as written in the repository.</summary>
     /// <returns>The lines of <c>CHANGELOG.md</c>.</returns>
     private static string[] ReadChangelogLines()
     {
-        return File.ReadAllLines(Path.Combine(RepositoryRoot(), "CHANGELOG.md"));
+        return File.ReadAllLines(Path.Combine(PluginFiles.RepositoryRoot(), "CHANGELOG.md"));
     }
 
     /// <summary>Reads a text member of the manifest.</summary>
@@ -69,8 +47,8 @@ public sealed class ReleaseMetadataTests
     [Fact]
     public void Manifest_NamesTheLicenceOfTheLicenceFile()
     {
-        using var manifest = ReadManifest();
-        var licence = File.ReadAllText(Path.Combine(RepositoryRoot(), "LICENSE"));
+        using var manifest = PluginFiles.ReadManifest();
+        var licence = File.ReadAllText(Path.Combine(PluginFiles.RepositoryRoot(), "LICENSE"));
         var expected = licence.Contains("GNU AFFERO GENERAL PUBLIC LICENSE", StringComparison.Ordinal) ? "AGPL-3.0" : "Proprietary";
 
         Assert.Equal(expected, Text(manifest, "license"));
@@ -80,7 +58,7 @@ public sealed class ReleaseMetadataTests
     [Fact]
     public void Manifest_DeclaresAStrictHostVersionRange()
     {
-        using var manifest = ReadManifest();
+        using var manifest = PluginFiles.ReadManifest();
         var minimum = Text(manifest, "minHostVersion");
         var maximum = Text(manifest, "maxHostVersion");
 
@@ -97,7 +75,7 @@ public sealed class ReleaseMetadataTests
     [Fact]
     public void Manifest_DeclaresItsPermissions()
     {
-        using var manifest = ReadManifest();
+        using var manifest = PluginFiles.ReadManifest();
 
         Assert.True(manifest.RootElement.TryGetProperty("permissions", out var permissions), "The manifest must state its permissions, even when it needs none.");
         Assert.Equal(JsonValueKind.Array, permissions.ValueKind);
@@ -111,7 +89,7 @@ public sealed class ReleaseMetadataTests
     [Fact]
     public void Manifest_LinksToDocumentationAndSupport()
     {
-        using var manifest = ReadManifest();
+        using var manifest = PluginFiles.ReadManifest();
         var documentation = Text(manifest, "documentationUrl");
         var support = Text(manifest, "supportUrl");
 
@@ -127,16 +105,10 @@ public sealed class ReleaseMetadataTests
     [Fact]
     public void Changelog_HasReleaseNotesForTheVersion()
     {
-        using var manifest = ReadManifest();
+        using var manifest = PluginFiles.ReadManifest();
         var lines = ReadChangelogLines();
 
-        // A manifest that keeps a placeholder version (the release workflow fills it from the tag) is checked against the newest section.
         var version = Text(manifest, "version");
-        if (version is null or "0.0.0")
-        {
-            version = lines.Select(line => VersionHeading.Match(line)).First(match => match.Success).Groups[1].Value;
-        }
-
         var heading = "## [" + version + "]";
         var start = Array.FindIndex(lines, line => line.StartsWith(heading, StringComparison.Ordinal));
         Assert.True(start >= 0, "CHANGELOG.md has no section '" + heading + "'.");

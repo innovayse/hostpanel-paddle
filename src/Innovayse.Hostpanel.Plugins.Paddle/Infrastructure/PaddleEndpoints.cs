@@ -1,3 +1,4 @@
+using Innovayse.Hostpanel.Plugins.Paddle.Domain;
 using Innovayse.Hostpanel.Plugins.Paddle.Domain.Enums;
 
 namespace Innovayse.Hostpanel.Plugins.Paddle.Infrastructure;
@@ -16,6 +17,21 @@ internal static class PaddleEndpoints
 
     /// <summary>The collection of adjustments: create a refund with a POST.</summary>
     public const string Adjustments = "/adjustments";
+
+    /// <summary>The query key that narrows a list of adjustments to one transaction.</summary>
+    private const string TransactionIdKey = "transaction_id";
+
+    /// <summary>The query key that narrows a list of adjustments to one action.</summary>
+    private const string ActionKey = "action";
+
+    /// <summary>The query key that sets the page size of a list.</summary>
+    private const string PerPageKey = "per_page";
+
+    /// <summary>The query key that orders a list.</summary>
+    private const string OrderByKey = "order_by";
+
+    /// <summary>The ordering of a list by id, oldest first.</summary>
+    private const string OldestFirst = "id[ASC]";
 
     /// <summary>The most adjustments Paddle returns on one page.</summary>
     public const int MaxAdjustmentsPerPage = 200;
@@ -47,6 +63,7 @@ internal static class PaddleEndpoints
     /// <returns>The path with its query.</returns>
     public static string RefundsOf(string transactionId)
     {
-        return $"{Adjustments}?transaction_id={Uri.EscapeDataString(transactionId)}&action={PaddleRequests.RefundAction}&per_page={MaxAdjustmentsPerPage}&order_by=id[ASC]";
+        return $"{Adjustments}?{TransactionIdKey}={Uri.EscapeDataString(transactionId)}&{ActionKey}={PaddleAdjustmentActions.Refund}"
+            + $"&{PerPageKey}={MaxAdjustmentsPerPage}&{OrderByKey}={OldestFirst}";
     }
 }

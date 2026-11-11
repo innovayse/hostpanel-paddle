@@ -16,7 +16,7 @@ internal static class PaddleTransactionStatusMapper
     /// <param name="transaction">The transaction as Paddle reports it.</param>
     /// <param name="requestedId">The transaction id the host asked about.</param>
     /// <param name="currency">The currency this plugin is configured to charge in.</param>
-    /// <returns>The status for the host and what the transaction meant.</returns>
+    /// <returns>The status for the host, and whether a paid answer was kept pending.</returns>
     public static PaddleStatusReading Map(PaddleTransaction transaction, string requestedId, PaddleCurrency currency)
     {
         switch (PaddleWire.Parse(transaction.Status, PaddleTransactionStatus.Unknown))
@@ -25,19 +25,14 @@ internal static class PaddleTransactionStatusMapper
             case PaddleTransactionStatus.Completed:
                 return TrustedTotal(transaction, requestedId, currency) is { } total
                     ? new PaddleStatusReading(
-                        new GatewayPaymentStatus(GatewayPaymentState.Paid, transaction.Id, transaction.Status, total, currency.Numeric),
-                        PaddlePaymentOutcome.Paid)
-                    : Reading(GatewayPaymentState.Pending, transaction.Status, PaddlePaymentOutcome.PaidAnswerUnusable);
+                        new GatewayPaymentStatus(GatewayPaymentState.Paid, transaction.Id, transaction.Status, total, currency.Numeric))
+                    : new PaddleStatusReading(Status(GatewayPaymentState.Pending, transaction.Status), PaidAnswerUnusable: true);
             case PaddleTransactionStatus.Canceled:
-                return Reading(GatewayPaymentState.Declined, transaction.Status, PaddlePaymentOutcome.Declined);
-            case PaddleTransactionStatus.Draft:
-            case PaddleTransactionStatus.Ready:
-            case PaddleTransactionStatus.Billed:
-            case PaddleTransactionStatus.PastDue:
-            case PaddleTransactionStatus.Unknown:
+                return new PaddleStatusReading(Status(GatewayPaymentState.Declined, transaction.Status));
             default:
-                // Not finished, or a status this plugin does not know: the host keeps waiting and credits nothing.
-                return Reading(GatewayPaymentState.Pending, transaction.Status, PaddlePaymentOutcome.Pending);
+                // Draft, ready, billed, past due and every status Paddle adds later: not finished, so the host keeps waiting
+                // and credits nothing.
+                return new PaddleStatusReading(Status(GatewayPaymentState.Pending, transaction.Status));
         }
     }
 
@@ -46,7 +41,7 @@ internal static class PaddleTransactionStatusMapper
     /// <returns>The declined status.</returns>
     public static PaddleStatusReading NotFound(string? errorCode)
     {
-        return Reading(GatewayPaymentState.Declined, errorCode, PaddlePaymentOutcome.Declined);
+        return new PaddleStatusReading(Status(GatewayPaymentState.Declined, errorCode));
     }
 
     /// <summary>Tells whether Paddle calls a transaction paid, which is what a refund needs.</summary>
@@ -75,13 +70,12 @@ internal static class PaddleTransactionStatusMapper
         return trusted ? total : null;
     }
 
-    /// <summary>Builds a reading that hands the host no transaction id and no amount.</summary>
+    /// <summary>Builds a status that hands the host no transaction id and no amount.</summary>
     /// <param name="state">The state for the host.</param>
     /// <param name="rawStatus">The raw status for diagnostics.</param>
-    /// <param name="outcome">What the transaction meant.</param>
-    /// <returns>The reading.</returns>
-    private static PaddleStatusReading Reading(GatewayPaymentState state, string? rawStatus, PaddlePaymentOutcome outcome)
+    /// <returns>The status.</returns>
+    private static GatewayPaymentStatus Status(GatewayPaymentState state, string? rawStatus)
     {
-        return new PaddleStatusReading(new GatewayPaymentStatus(state, null, rawStatus), outcome);
+        return new GatewayPaymentStatus(state, null, rawStatus);
     }
 }

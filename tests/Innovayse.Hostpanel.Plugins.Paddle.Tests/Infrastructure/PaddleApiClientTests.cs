@@ -77,6 +77,61 @@ public sealed class PaddleApiClientTests
         Assert.DoesNotContain("SECRET-DETAIL", ex.ToString(), StringComparison.Ordinal);
     }
 
+    /// <summary>A call that times out, with the caller not cancelling, fails as a transport failure.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task GetTransactionAsync_WhenTheCallTimesOut_RaisesATransportFailure()
+    {
+        var handler = new FakeHttpMessageHandler();
+        handler.Fail(HttpMethod.Get, PaddleSamples.TransactionPath, new TaskCanceledException());
+
+        var ex = await Assert.ThrowsAsync<PaddleApiException>(() => CreateClient(handler).GetTransactionAsync(PaddleSamples.TransactionId, CancellationToken.None));
+
+        Assert.Equal(PaddleFailureKind.Transport, ex.Kind);
+        Assert.Equal(0, ex.HttpStatus);
+    }
+
+    /// <summary>A broken connection fails as a transport failure and the message does not carry the key.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task GetTransactionAsync_WhenTheConnectionBreaks_RaisesATransportFailure()
+    {
+        var handler = new FakeHttpMessageHandler();
+        handler.Fail(HttpMethod.Get, PaddleSamples.TransactionPath, new HttpRequestException("connection reset, key " + GatewayHarness.ApiKey));
+
+        var ex = await Assert.ThrowsAsync<PaddleApiException>(() => CreateClient(handler).GetTransactionAsync(PaddleSamples.TransactionId, CancellationToken.None));
+
+        Assert.Equal(PaddleFailureKind.Transport, ex.Kind);
+        Assert.DoesNotContain(GatewayHarness.ApiKey, ex.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>A cancellation the caller asked for stays a cancellation and is not turned into a transport failure.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task GetTransactionAsync_WhenTheCallerCancels_StaysACancellation()
+    {
+        var handler = new FakeHttpMessageHandler();
+        handler.Reply(HttpMethod.Get, PaddleSamples.TransactionPath, HttpStatusCode.OK, PaddleSamples.Transaction("ready"));
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => CreateClient(handler).GetTransactionAsync(PaddleSamples.TransactionId, cancelled.Token));
+    }
+
+    /// <summary>An unknown transaction is told apart from other refusals by its kind.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task GetTransactionAsync_WhenPaddleAnswers404_RaisesANotFoundFailure()
+    {
+        var handler = new FakeHttpMessageHandler();
+        handler.Reply(HttpMethod.Get, PaddleSamples.TransactionPath, HttpStatusCode.NotFound, PaddleSamples.Error("not_found"));
+
+        var ex = await Assert.ThrowsAsync<PaddleApiException>(() => CreateClient(handler).GetTransactionAsync(PaddleSamples.TransactionId, CancellationToken.None));
+
+        Assert.Equal(PaddleFailureKind.NotFound, ex.Kind);
+        Assert.Equal(404, ex.HttpStatus);
+    }
+
     /// <summary>An error page that is not JSON still fails with the status.</summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]

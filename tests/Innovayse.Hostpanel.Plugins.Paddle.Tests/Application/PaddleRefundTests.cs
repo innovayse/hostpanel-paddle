@@ -4,6 +4,7 @@ using Hostpanel.Sdk.Plugins.Payment;
 using Innovayse.Hostpanel.Plugins.Paddle.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.Paddle.Infrastructure.Exceptions;
 using Innovayse.Hostpanel.Plugins.Paddle.Tests.Support;
+using Microsoft.Extensions.Logging;
 
 namespace Innovayse.Hostpanel.Plugins.Paddle.Tests.Application;
 
@@ -81,6 +82,10 @@ public sealed class PaddleRefundTests
         var ex = await Assert.ThrowsAsync<PaddleApiException>(() => harness.Gateway.RefundAsync(First, CancellationToken.None));
 
         Assert.Equal(PaddleFailureKind.RefundNotDone, ex.Kind);
+        var warning = Assert.Single(harness.Logger.Entries);
+        Assert.Equal(LogLevel.Warning, warning.Level);
+        Assert.Contains(status, warning.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(GatewayHarness.ApiKey, warning.Message, StringComparison.Ordinal);
     }
 
     /// <summary>A transaction that is not paid has nothing to refund, and nothing is sent to the adjustments endpoint.</summary>

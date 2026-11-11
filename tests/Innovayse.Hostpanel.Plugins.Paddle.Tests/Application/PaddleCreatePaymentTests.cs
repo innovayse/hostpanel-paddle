@@ -56,7 +56,7 @@ public sealed class PaddleCreatePaymentTests
         });
         harness.Handler.Reply(HttpMethod.Post, "/transactions", HttpStatusCode.Created, PaddleSamples.Created());
 
-        await harness.Gateway.CreatePaymentAsync(Instruction with { AmountMinor = 1050 }, CancellationToken.None);
+        await harness.Gateway.CreatePaymentAsync(Instruction, CancellationToken.None);
 
         using var body = JsonDocument.Parse(harness.Handler.Requests.Single().Body);
         var price = body.RootElement.GetProperty("items")[0].GetProperty("price");
@@ -109,7 +109,7 @@ public sealed class PaddleCreatePaymentTests
     /// <param name="url">The address Paddle answered.</param>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Theory]
-    [InlineData("http://pay.paddle.io/hsc_1?_ptxn=txn_01h8bxpvx398a7zbawb5f2z0td")]
+    [InlineData("http://pay.paddle.io/hsc_1?_ptxn=" + PaddleSamples.TransactionId)]
     [InlineData("https://pay.paddle.io/hsc_1?_ptxn=txn_other")]
     [InlineData("https://pay.paddle.io/hsc_1")]
     [InlineData(null)]
