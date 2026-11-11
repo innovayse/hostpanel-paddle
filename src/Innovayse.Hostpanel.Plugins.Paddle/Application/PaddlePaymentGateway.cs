@@ -1,5 +1,4 @@
 using Hostpanel.Sdk.Base;
-using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Payment;
 using Innovayse.Hostpanel.Plugins.Paddle.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.Paddle.Domain;
@@ -106,8 +105,7 @@ public sealed class PaddlePaymentGateway : PaymentGatewayBase, IPaymentPlugin
         }
         catch (PaddleApiException ex) when (ex.HttpStatus == NotFoundStatus)
         {
-            // The session is unknown to Paddle: treated as declined, like a session that never completed.
-            return new GatewayPaymentStatus(GatewayPaymentState.Declined, null, ex.ErrorCode);
+            return PaddleTransactionStatusMapper.NotFound(ex.ErrorCode).Status;
         }
 
         var reading = PaddleTransactionStatusMapper.Map(transaction, gatewayOrderId, ConfiguredCurrency());
@@ -141,7 +139,7 @@ public sealed class PaddlePaymentGateway : PaymentGatewayBase, IPaymentPlugin
     public async Task<string> RefundAsync(RefundInstruction instruction, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(instruction);
-        ArgumentOutOfRangeException.ThrowIfNegative(instruction.AlreadyRefundedMinor);
+        ArgumentException.ThrowIfNullOrWhiteSpace(instruction.RefundId);
         return await RefundCoreAsync(instruction.GatewayOrderId, instruction.AmountMinor, instruction.RefundId, ct);
     }
 
@@ -170,7 +168,7 @@ public sealed class PaddlePaymentGateway : PaymentGatewayBase, IPaymentPlugin
             throw new InvalidOperationException("Paddle: the transaction has no paid amount that can be refunded.");
         }
 
-        if (!string.IsNullOrWhiteSpace(refundId)
+        if (refundId is not null
             && PaddleRefundLedger.FindEarlier(await client.ListRefundsAsync(gatewayOrderId, ct), refundId)?.Id is { Length: > 0 } earlierId)
         {
             return earlierId;
@@ -182,7 +180,7 @@ public sealed class PaddlePaymentGateway : PaymentGatewayBase, IPaymentPlugin
         if (string.IsNullOrEmpty(adjustment.Id) || !PaddleRefundLedger.Counts(adjustment))
         {
             _logger.LogWarning("Paddle refund of transaction {TransactionId} ended with status {Status}", gatewayOrderId, adjustment.Status);
-            throw new PaddleApiException("create refund", PaddleApiException.TransportFailure, null, null);
+            throw new PaddleApiException("create refund", PaddleFailureKind.RefundNotDone);
         }
 
         return adjustment.Id;
@@ -200,7 +198,7 @@ public sealed class PaddlePaymentGateway : PaymentGatewayBase, IPaymentPlugin
         // to the sandbox, a sandbox key never to live and a key of unknown origin never anywhere. The message never carries the key.
         if (!PaddleApiKeys.Suits(mode, apiKey))
         {
-            throw new InvalidOperationException($"Paddle: the '{PaddleConfigKeys.ApiKey}' setting does not match the '{PaddleConfigKeys.Mode}' setting ({mode}): a sandbox key starts with pdl_sdbx_ and a live key with pdl_live_.");
+            throw new InvalidOperationException($"Paddle: the '{PaddleConfigKeys.ApiKey}' setting does not match the '{PaddleConfigKeys.Mode}' setting ({mode}): a sandbox key starts with {PaddleApiKeys.SandboxPrefix} and a live key with {PaddleApiKeys.LivePrefix}.");
         }
 
         return new PaddleApiClient(_http, new PaddleClientOptions(mode, apiKey), _logger);
@@ -221,7 +219,7 @@ public sealed class PaddlePaymentGateway : PaymentGatewayBase, IPaymentPlugin
         {
             SandboxModeName => PaddleMode.Sandbox,
             LiveModeName => PaddleMode.Live,
-            _ => throw new InvalidOperationException($"Paddle: the 'mode' setting must be '{SandboxModeName}' or '{LiveModeName}'."),
+            _ => throw new InvalidOperationException($"Paddle: the '{PaddleConfigKeys.Mode}' setting must be '{SandboxModeName}' or '{LiveModeName}'."),
         };
     }
 

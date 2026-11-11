@@ -4,7 +4,7 @@ using Innovayse.Hostpanel.Plugins.Paddle.Domain.Enums;
 namespace Innovayse.Hostpanel.Plugins.Paddle.Tests.Domain;
 
 /// <summary>Reading Paddle's words into enums, and writing the tax categories back.</summary>
-public class PaddleWireTests
+public sealed class PaddleWireTests
 {
     /// <summary>Lower-case words with underscores or hyphens map to the PascalCase members.</summary>
     /// <param name="raw">The word Paddle sent.</param>

@@ -3,7 +3,7 @@ using Innovayse.Hostpanel.Plugins.Paddle.Domain;
 namespace Innovayse.Hostpanel.Plugins.Paddle.Tests.Domain;
 
 /// <summary>Telling a retried refund from a new one by the refund id in the reason, and by nothing else.</summary>
-public class PaddleRefundLedgerTests
+public sealed class PaddleRefundLedgerTests
 {
     /// <summary>The refund id the tests retry.</summary>
     private const string RefundId = "refund-1";
@@ -11,13 +11,13 @@ public class PaddleRefundLedgerTests
     /// <summary>The reason the plugin writes for <see cref="RefundId"/>.</summary>
     private static readonly string Reason = PaddleRefundLedger.ReasonFor(RefundId);
 
-    /// <summary>The reason names the refund id, and a refund without an id gets a reason that names none.</summary>
+    /// <summary>The reason names the refund id, and a refund without an id (null) gets a reason that names none, and an empty id is refused.</summary>
     [Fact]
     public void ReasonFor_NamesTheRefundIdWhenThereIsOne()
     {
         Assert.EndsWith(RefundId, Reason, StringComparison.Ordinal);
         Assert.DoesNotContain("reference", PaddleRefundLedger.ReasonFor(null), StringComparison.Ordinal);
-        Assert.False(string.IsNullOrWhiteSpace(PaddleRefundLedger.ReasonFor(" ")));
+        Assert.Throws<ArgumentException>(() => PaddleRefundLedger.ReasonFor(" "));
     }
 
     /// <summary>With no refund on record nothing is earlier.</summary>

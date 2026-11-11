@@ -18,7 +18,10 @@ internal static class PaddleRequests
     private const string TaxInclusive = "internal";
 
     /// <summary>The adjustment action that returns money to the payer.</summary>
-    private const string RefundAction = "refund";
+    public const string RefundAction = "refund";
+
+    /// <summary>The only quantity of the item: an invoice is one thing, so the price allows exactly one and the item asks for one.</summary>
+    private const int SingleQuantity = 1;
 
     /// <summary>The adjustment type that covers part of a transaction or of one of its items.</summary>
     private const string PartialType = "partial";
@@ -58,7 +61,7 @@ internal static class PaddleRequests
             ["name"] = name,
             ["description"] = description,
             ["tax_mode"] = TaxInclusive,
-            ["quantity"] = new JsonObject { ["minimum"] = 1, ["maximum"] = 1 },
+            ["quantity"] = new JsonObject { ["minimum"] = SingleQuantity, ["maximum"] = SingleQuantity },
             ["unit_price"] = new JsonObject
             {
                 ["amount"] = PaddleAmounts.ToText(instruction.AmountMinor),
@@ -69,7 +72,7 @@ internal static class PaddleRequests
 
         var body = new JsonObject
         {
-            ["items"] = new JsonArray(new JsonObject { ["quantity"] = 1, ["price"] = price }),
+            ["items"] = new JsonArray(new JsonObject { ["quantity"] = SingleQuantity, ["price"] = price }),
             ["currency_code"] = currency.Alpha,
             ["collection_mode"] = AutomaticCollection,
             ["custom_data"] = new JsonObject { ["order_number"] = instruction.OrderNumber },

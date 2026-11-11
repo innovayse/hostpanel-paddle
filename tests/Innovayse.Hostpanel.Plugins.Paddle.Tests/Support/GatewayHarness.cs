@@ -1,7 +1,6 @@
 using Innovayse.Hostpanel.Plugins.Paddle.Application;
 using Innovayse.Hostpanel.Plugins.Paddle.Infrastructure.Configuration;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Innovayse.Hostpanel.Plugins.Paddle.Tests.Support;
 
@@ -27,11 +26,14 @@ internal sealed class GatewayHarness
         }
 
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
-        Gateway = new PaddlePaymentGateway(configuration, NullLogger<PaddlePaymentGateway>.Instance, new HttpClient(Handler));
+        Gateway = new PaddlePaymentGateway(configuration, Logger, new HttpClient(Handler));
     }
 
     /// <summary>Gets the fake Paddle the gateway talks to.</summary>
     public FakeHttpMessageHandler Handler { get; } = new();
+
+    /// <summary>Gets the logger the gateway writes to, which keeps every entry for assertions.</summary>
+    public CapturingLogger<PaddlePaymentGateway> Logger { get; } = new();
 
     /// <summary>Gets the gateway under test.</summary>
     public PaddlePaymentGateway Gateway { get; }

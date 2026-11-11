@@ -4,7 +4,7 @@ using Innovayse.Hostpanel.Plugins.Paddle.Domain.Enums;
 namespace Innovayse.Hostpanel.Plugins.Paddle.Tests.Domain;
 
 /// <summary>Which API keys may be used in which mode.</summary>
-public class PaddleApiKeysTests
+public sealed class PaddleApiKeysTests
 {
     /// <summary>Only a sandbox key suits the sandbox and only a live key suits live, never the other way round.</summary>
     [Fact]

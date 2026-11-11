@@ -3,11 +3,12 @@ using Hostpanel.Sdk.Plugins.Enums;
 using Innovayse.Hostpanel.Plugins.Paddle.Infrastructure.Configuration;
 using Innovayse.Hostpanel.Plugins.Paddle.Infrastructure.Exceptions;
 using Innovayse.Hostpanel.Plugins.Paddle.Tests.Support;
+using Microsoft.Extensions.Logging;
 
 namespace Innovayse.Hostpanel.Plugins.Paddle.Tests.Application;
 
 /// <summary>Reading the state of a payment: what counts as paid, declined or still open.</summary>
-public class PaddleGetStatusTests
+public sealed class PaddleGetStatusTests
 {
     /// <summary>A paid or completed transaction is paid, with the transaction id, the amount and the numeric currency the host compares with the invoice.</summary>
     /// <param name="status">The Paddle status word.</param>
@@ -27,6 +28,7 @@ public class PaddleGetStatusTests
         Assert.Equal(1050, result.AmountMinor);
         Assert.Equal("840", result.Currency);
         Assert.Equal(status, result.RawStatus);
+        Assert.Empty(harness.Logger.Entries);
     }
 
     /// <summary>A zero-decimal currency is reported to the minor unit without any scaling.</summary>
@@ -105,6 +107,10 @@ public class PaddleGetStatusTests
         Assert.Null(result.TransactionId);
         Assert.Null(result.AmountMinor);
         Assert.Null(result.Currency);
+        var warning = Assert.Single(harness.Logger.Entries);
+        Assert.Equal(LogLevel.Warning, warning.Level);
+        Assert.Contains(PaddleSamples.TransactionId, warning.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(GatewayHarness.ApiKey, warning.Message, StringComparison.Ordinal);
     }
 
     /// <summary>A transaction id Paddle does not know is declined, like a session that never completed.</summary>

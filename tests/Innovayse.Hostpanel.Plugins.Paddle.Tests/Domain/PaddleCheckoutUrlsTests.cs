@@ -4,7 +4,7 @@ using Innovayse.Hostpanel.Plugins.Paddle.Tests.Support;
 namespace Innovayse.Hostpanel.Plugins.Paddle.Tests.Domain;
 
 /// <summary>Which checkout addresses the payer may be sent to.</summary>
-public class PaddleCheckoutUrlsTests
+public sealed class PaddleCheckoutUrlsTests
 {
     /// <summary>An https address that names the transaction is accepted.</summary>
     [Fact]

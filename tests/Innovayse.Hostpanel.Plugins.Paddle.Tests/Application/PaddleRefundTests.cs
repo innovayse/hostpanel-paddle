@@ -1,13 +1,14 @@
 using System.Net;
 using System.Text.Json;
 using Hostpanel.Sdk.Plugins.Payment;
+using Innovayse.Hostpanel.Plugins.Paddle.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.Paddle.Infrastructure.Exceptions;
 using Innovayse.Hostpanel.Plugins.Paddle.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.Paddle.Tests.Application;
 
 /// <summary>Refunds through adjustments, and the retry of a refund Paddle already holds.</summary>
-public class PaddleRefundTests
+public sealed class PaddleRefundTests
 {
     /// <summary>The path of the adjustments collection.</summary>
     private const string AdjustmentsPath = "/adjustments";
@@ -77,7 +78,9 @@ public class PaddleRefundTests
         harness.Handler.Reply(HttpMethod.Get, AdjustmentsPath, HttpStatusCode.OK, PaddleSamples.AdjustmentList(false));
         harness.Handler.Reply(HttpMethod.Post, AdjustmentsPath, HttpStatusCode.Created, PaddleSamples.Adjustment(status));
 
-        await Assert.ThrowsAsync<PaddleApiException>(() => harness.Gateway.RefundAsync(First, CancellationToken.None));
+        var ex = await Assert.ThrowsAsync<PaddleApiException>(() => harness.Gateway.RefundAsync(First, CancellationToken.None));
+
+        Assert.Equal(PaddleFailureKind.RefundNotDone, ex.Kind);
     }
 
     /// <summary>A transaction that is not paid has nothing to refund, and nothing is sent to the adjustments endpoint.</summary>
@@ -104,14 +107,17 @@ public class PaddleRefundTests
         Assert.Empty(harness.Handler.Requests);
     }
 
-    /// <summary>A negative recorded total is refused, as the contract says.</summary>
+    /// <summary>A refund instruction with an empty or white space refund id is refused before Paddle is called, because the id is what makes a retry safe.</summary>
+    /// <param name="refundId">The refund id.</param>
     /// <returns>A task that completes when the assertions have run.</returns>
-    [Fact]
-    public async Task RefundAsync_RefusesANegativeRecordedTotal()
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    public async Task RefundAsync_RefusesAnEmptyRefundId(string refundId)
     {
         var harness = new GatewayHarness();
 
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => harness.Gateway.RefundAsync(First with { AlreadyRefundedMinor = -1 }, CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() => harness.Gateway.RefundAsync(First with { RefundId = refundId }, CancellationToken.None));
 
         Assert.Empty(harness.Handler.Requests);
     }
@@ -144,32 +150,18 @@ public class PaddleRefundTests
         Assert.Equal(0, harness.Handler.Count(HttpMethod.Post, AdjustmentsPath));
     }
 
-    /// <summary>A second partial refund of the same size is a new refund when the host recorded the first one, so it is not mistaken for a retry.</summary>
+    /// <summary>A refund under a new refund id is made even when an earlier refund of the same size is on record, because only an adjustment that carries the same refund id counts as a retry.</summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
-    public async Task RefundAsync_MakesASecondRefundOfTheSameSize()
+    public async Task RefundAsync_MakesANewRefundWhenTheRefundIdIsNotOnRecord()
     {
         var harness = HarnessWithTransaction();
         harness.Handler.Reply(HttpMethod.Get, AdjustmentsPath, HttpStatusCode.OK, PaddleSamples.AdjustmentList(false, PaddleSamples.AdjustmentObject()));
         harness.Handler.Reply(HttpMethod.Post, AdjustmentsPath, HttpStatusCode.Created, PaddleSamples.Adjustment());
 
-        await harness.Gateway.RefundAsync(First with { RefundId = "refund-2", AlreadyRefundedMinor = 400 }, CancellationToken.None);
+        await harness.Gateway.RefundAsync(First with { RefundId = "refund-2" }, CancellationToken.None);
 
         Assert.Equal(1, harness.Handler.Count(HttpMethod.Post, AdjustmentsPath));
-    }
-
-    /// <summary>The refund id written in the reason finds the earlier adjustment whatever total the host recorded.</summary>
-    /// <returns>A task that completes when the assertions have run.</returns>
-    [Fact]
-    public async Task RefundAsync_FindsTheEarlierRefundByItsIdBeforeLookingAtTotals()
-    {
-        var harness = HarnessWithTransaction();
-        harness.Handler.Reply(HttpMethod.Get, AdjustmentsPath, HttpStatusCode.OK, PaddleSamples.AdjustmentList(false, PaddleSamples.AdjustmentObject()));
-
-        var reference = await harness.Gateway.RefundAsync(First with { AlreadyRefundedMinor = 9000 }, CancellationToken.None);
-
-        Assert.Equal(PaddleSamples.AdjustmentId, reference);
-        Assert.Equal(0, harness.Handler.Count(HttpMethod.Post, AdjustmentsPath));
     }
 
     /// <summary>A standing adjustment that does not carry the refund id, such as a refund made by hand in the dashboard, is never taken for the host refund, so the refund is made.</summary>
@@ -213,8 +205,9 @@ public class PaddleRefundTests
         var harness = HarnessWithTransaction();
         harness.Handler.Reply(HttpMethod.Get, AdjustmentsPath, HttpStatusCode.OK, PaddleSamples.AdjustmentList(true, PaddleSamples.AdjustmentObject()));
 
-        await Assert.ThrowsAsync<PaddleApiException>(() => harness.Gateway.RefundAsync(First, CancellationToken.None));
+        var ex = await Assert.ThrowsAsync<PaddleApiException>(() => harness.Gateway.RefundAsync(First, CancellationToken.None));
 
+        Assert.Equal(PaddleFailureKind.IncompleteRefundList, ex.Kind);
         Assert.Equal(0, harness.Handler.Count(HttpMethod.Post, AdjustmentsPath));
     }
 
@@ -229,6 +222,7 @@ public class PaddleRefundTests
 
         var ex = await Assert.ThrowsAsync<PaddleApiException>(() => harness.Gateway.RefundAsync(First, CancellationToken.None));
 
+        Assert.Equal(PaddleFailureKind.Refused, ex.Kind);
         Assert.Equal("adjustment_total_exceeds_remaining", ex.ErrorCode);
         Assert.DoesNotContain(GatewayHarness.ApiKey, ex.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain("SECRET-DETAIL", ex.ToString(), StringComparison.Ordinal);

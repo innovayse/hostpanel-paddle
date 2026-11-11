@@ -6,10 +6,10 @@ namespace Innovayse.Hostpanel.Plugins.Paddle.Domain;
 internal static class PaddleApiKeys
 {
     /// <summary>The prefix of a sandbox API key.</summary>
-    private const string SandboxPrefix = "pdl_sdbx_";
+    public const string SandboxPrefix = "pdl_sdbx_";
 
     /// <summary>The prefix of a live API key.</summary>
-    private const string LivePrefix = "pdl_live_";
+    public const string LivePrefix = "pdl_live_";
 
     /// <summary>Tells whether a key may be used in a mode. Only a sandbox key suits the sandbox and only a live key suits live; a key with any other prefix is refused.</summary>
     /// <param name="mode">The configured mode.</param>

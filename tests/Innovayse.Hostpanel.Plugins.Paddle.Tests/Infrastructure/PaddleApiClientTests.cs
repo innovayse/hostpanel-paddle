@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Innovayse.Hostpanel.Plugins.Paddle.Tests.Infrastructure;
 
 /// <summary>The low-level client: authentication, the version header, paths and what failures reveal.</summary>
-public class PaddleApiClientTests
+public sealed class PaddleApiClientTests
 {
     /// <summary>Builds a client against a fake Paddle.</summary>
     /// <param name="handler">The fake Paddle.</param>
@@ -69,6 +69,7 @@ public class PaddleApiClientTests
 
         var ex = await Assert.ThrowsAsync<PaddleApiException>(() => CreateClient(handler).GetTransactionAsync(PaddleSamples.TransactionId, CancellationToken.None));
 
+        Assert.Equal(PaddleFailureKind.Refused, ex.Kind);
         Assert.Equal(403, ex.HttpStatus);
         Assert.Equal("forbidden", ex.ErrorCode);
         Assert.Equal("req-err", ex.RequestId);
@@ -103,7 +104,7 @@ public class PaddleApiClientTests
 
         var ex = await Assert.ThrowsAsync<PaddleApiException>(() => CreateClient(handler).GetTransactionAsync(PaddleSamples.TransactionId, CancellationToken.None));
 
-        Assert.Equal(PaddleApiException.TransportFailure, ex.HttpStatus);
+        Assert.Equal(PaddleFailureKind.UnreadableAnswer, ex.Kind);
     }
 
     /// <summary>The refund list is read in order with its totals.</summary>

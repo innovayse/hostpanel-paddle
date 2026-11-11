@@ -47,6 +47,6 @@ internal static class PaddleEndpoints
     /// <returns>The path with its query.</returns>
     public static string RefundsOf(string transactionId)
     {
-        return $"{Adjustments}?transaction_id={Uri.EscapeDataString(transactionId)}&action=refund&per_page={MaxAdjustmentsPerPage}&order_by=id[ASC]";
+        return $"{Adjustments}?transaction_id={Uri.EscapeDataString(transactionId)}&action={PaddleRequests.RefundAction}&per_page={MaxAdjustmentsPerPage}&order_by=id[ASC]";
     }
 }

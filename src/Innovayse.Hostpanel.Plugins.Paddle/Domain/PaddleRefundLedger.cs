@@ -18,9 +18,16 @@ internal static class PaddleRefundLedger
     /// <summary>Writes the reason of a refund.</summary>
     /// <param name="refundId">The host's stable refund id, or <see langword="null"/> for a refund that cannot be retried.</param>
     /// <returns>The reason text, naming the refund id when there is one.</returns>
+    /// <exception cref="ArgumentException"><paramref name="refundId"/> is empty or white space; only <see langword="null"/> means no refund id.</exception>
     public static string ReasonFor(string? refundId)
     {
-        return string.IsNullOrWhiteSpace(refundId) ? Reason : Reason + ReferenceLead + refundId;
+        if (refundId is null)
+        {
+            return Reason;
+        }
+
+        ArgumentException.ThrowIfNullOrWhiteSpace(refundId);
+        return Reason + ReferenceLead + refundId;
     }
 
     /// <summary>Tells whether an adjustment still stands as a refund: waiting for approval or approved. A rejected or reversed one moved no money.</summary>

@@ -8,7 +8,7 @@ using Innovayse.Hostpanel.Plugins.Paddle.Tests.Support;
 namespace Innovayse.Hostpanel.Plugins.Paddle.Tests.Application;
 
 /// <summary>Starting a payment: the transaction that is created and the address the payer is sent to.</summary>
-public class PaddleCreatePaymentTests
+public sealed class PaddleCreatePaymentTests
 {
     /// <summary>A typical instruction: 10.50 for invoice 1001.</summary>
     private static readonly PaymentInstruction Instruction = new("1001", 1050, "https://panel.example.com/return", "Hosting plan", "en");

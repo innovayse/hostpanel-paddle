@@ -33,9 +33,6 @@ internal static class PaddleCurrencies
         new("ZAR", "710"),
     ];
 
-    /// <summary>Gets every supported currency.</summary>
-    public static IReadOnlyList<PaddleCurrency> All => Supported;
-
     /// <summary>Finds a currency by its alphabetic code.</summary>
     /// <param name="alpha">The code, in any case; may be <see langword="null"/>.</param>
     /// <returns>The currency, or <see langword="null"/> when this plugin does not charge in it.</returns>

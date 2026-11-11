@@ -3,7 +3,7 @@ using Innovayse.Hostpanel.Plugins.Paddle.Domain;
 namespace Innovayse.Hostpanel.Plugins.Paddle.Tests.Domain;
 
 /// <summary>The conversion between the host's minor units and Paddle's amount text.</summary>
-public class PaddleAmountsTests
+public sealed class PaddleAmountsTests
 {
     /// <summary>An amount is written as its digits, to the minor unit, for currencies with and without decimals.</summary>
     /// <param name="minor">The amount in minor units.</param>

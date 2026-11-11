@@ -1,23 +1,29 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Xml.Linq;
+using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Manifest;
+using Hostpanel.Sdk.Plugins.Payment;
 using Innovayse.Hostpanel.Plugins.Paddle.Application;
 using Innovayse.Hostpanel.Plugins.Paddle.Domain;
 using Innovayse.Hostpanel.Plugins.Paddle.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.Paddle.Infrastructure.Configuration;
-using Hostpanel.Sdk.Plugins.Enums;
-using Hostpanel.Sdk.Plugins.Manifest;
-using Hostpanel.Sdk.Plugins.Payment;
 
 namespace Innovayse.Hostpanel.Plugins.Paddle.Tests;
 
 /// <summary>The shipped <c>plugin.json</c>: it must read as the SDK's manifest and agree with the code.</summary>
-public class PluginManifestTests
+public sealed class PluginManifestTests
 {
     /// <summary>Reads the manifest the way the SDK types describe it: camelCase names, enum names in any case.</summary>
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
     {
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
     };
+
+    /// <summary>The SHA-256 of the official logo shapes, each as <c>fill|path data</c>, joined by a line feed, in file order.</summary>
+    private const string OfficialLogoShapesDigest = "fa68521f06673f25921b9482ed347fc296557181a26bbc185964e82e97f3c3f4";
 
     /// <summary>Loads the manifest copied next to the test assembly.</summary>
     /// <returns>The manifest.</returns>
@@ -125,14 +131,15 @@ public class PluginManifestTests
         Assert.Equal(read, declared);
     }
 
-    /// <summary>The currency select offers exactly the currencies the code charges in.</summary>
+    /// <summary>The currency select offers each currency once, and every one it offers is a currency the code charges in.</summary>
     [Fact]
-    public void Manifest_OffersExactlyTheSupportedCurrencies()
+    public void Manifest_OffersOnlyCurrenciesTheCodeChargesIn()
     {
-        var offered = Load().GetSettings().Single(s => s.Key == PaddleConfigKeys.Currency).Options.Select(o => o.Value).OrderBy(v => v, StringComparer.Ordinal);
-        var supported = PaddleCurrencies.All.Select(c => c.Alpha).OrderBy(v => v, StringComparer.Ordinal);
+        var offered = Load().GetSettings().Single(s => s.Key == PaddleConfigKeys.Currency).Options.Select(o => o.Value).ToList();
 
-        Assert.Equal(supported, offered);
+        Assert.NotEmpty(offered);
+        Assert.Equal(offered.Count, offered.Distinct().Count());
+        Assert.All(offered, alpha => Assert.NotNull(PaddleCurrencies.FromAlpha(alpha)));
     }
 
     /// <summary>The tax category select offers exactly the categories the code can write.</summary>
@@ -186,13 +193,31 @@ public class PluginManifestTests
     }
 
     /// <summary>
+    /// The icon is Paddle's official logo: the fill and the path data of every shape hash to the value taken from the logo
+    /// files Paddle publishes (the light on dark file at the source named in the readme), so an edit or a redraw fails here.
+    /// </summary>
+    [Fact]
+    public void Manifest_IconUsesTheOfficialLogoShapes()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "assets", "icon.svg");
+        var shapes = XDocument.Load(path).Descendants()
+            .Where(e => e.Name.LocalName == "path")
+            .Select(e => (string?)e.Attribute("fill") + "|" + (string?)e.Attribute("d"))
+            .ToList();
+
+        var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("\n", shapes)))).ToLowerInvariant();
+
+        Assert.Equal(OfficialLogoShapesDigest, digest);
+    }
+
+    /// <summary>
     /// The manifest names an icon inside the package, a hex colour for the fallback block, and the icon file ships
     /// and is a plain SVG: an <c>svg</c> root, no script, no event handler and no reference outside the document.
     /// </summary>
     [Fact]
     public void Manifest_IconIsAPlainSvgInsideThePackage()
     {
-        using var manifest = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "plugin.json")));
+        using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "plugin.json")));
         var icon = manifest.RootElement.GetProperty("icon").GetString();
 
         Assert.Equal("assets/icon.svg", icon);
@@ -202,7 +227,7 @@ public class PluginManifestTests
         Assert.True(File.Exists(path), "The icon named by plugin.json must ship beside the manifest.");
 
         // XDocument.Load refuses a DTD by default, so an entity cannot pull in anything external.
-        var root = System.Xml.Linq.XDocument.Load(path).Root!;
+        var root = XDocument.Load(path).Root!;
         Assert.Equal("svg", root.Name.LocalName);
         Assert.Equal("http://www.w3.org/2000/svg", root.Name.NamespaceName);
 

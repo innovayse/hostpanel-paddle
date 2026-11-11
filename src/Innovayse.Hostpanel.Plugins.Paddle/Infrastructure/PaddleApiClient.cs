@@ -18,6 +18,9 @@ namespace Innovayse.Hostpanel.Plugins.Paddle.Infrastructure;
 /// </summary>
 internal sealed class PaddleApiClient : IPaddleApi
 {
+    /// <summary>The media type of every request body and of the answer this plugin asks for.</summary>
+    private const string JsonMediaType = "application/json";
+
     /// <summary>The scheme of the API key.</summary>
     private const string BearerScheme = "Bearer";
 
@@ -82,7 +85,7 @@ internal sealed class PaddleApiClient : IPaddleApi
         var page = ReadEnvelope<IReadOnlyList<PaddleAdjustmentWire>>(text, "list refunds");
         if (page.Meta?.Pagination?.HasMore == true)
         {
-            throw new PaddleApiException("list refunds", PaddleApiException.TransportFailure, null, page.Meta.RequestId);
+            throw new PaddleApiException("list refunds", PaddleFailureKind.IncompleteRefundList, requestId: page.Meta.RequestId);
         }
 
         return (page.Data ?? []).Select(a => a.ToDomain()).ToList();
@@ -108,12 +111,12 @@ internal sealed class PaddleApiClient : IPaddleApi
     private async Task<string> SendAsync(HttpMethod method, string path, string operation, string? jsonBody, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(method, new Uri(PaddleEndpoints.BaseAddress(_options.Mode) + path));
-        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(JsonMediaType));
         request.Headers.Authorization = new AuthenticationHeaderValue(BearerScheme, _options.ApiKey);
         request.Headers.TryAddWithoutValidation(VersionHeader, ApiVersion);
         if (jsonBody is not null)
         {
-            request.Content = new StringContent(jsonBody, Encoding.UTF8, "application/json");
+            request.Content = new StringContent(jsonBody, Encoding.UTF8, JsonMediaType);
         }
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -133,12 +136,12 @@ internal sealed class PaddleApiClient : IPaddleApi
         {
             // Only the timeout fired: the caller did not cancel.
             _logger.LogWarning("Paddle {Operation} timed out", operation);
-            throw new PaddleApiException(operation, PaddleApiException.TransportFailure, null, null, ex);
+            throw new PaddleApiException(operation, PaddleFailureKind.Transport, innerException: ex);
         }
         catch (HttpRequestException ex)
         {
             _logger.LogWarning("Paddle {Operation} could not reach Paddle: {Reason}", operation, ex.GetType().Name);
-            throw new PaddleApiException(operation, PaddleApiException.TransportFailure, null, null, ex);
+            throw new PaddleApiException(operation, PaddleFailureKind.Transport, innerException: ex);
         }
     }
 
@@ -168,7 +171,7 @@ internal sealed class PaddleApiClient : IPaddleApi
             httpStatus,
             code,
             requestId);
-        return new PaddleApiException(operation, httpStatus, code, requestId);
+        return new PaddleApiException(operation, PaddleFailureKind.Refused, httpStatus, code, requestId);
     }
 
     /// <summary>Reads a success body into its envelope.</summary>
@@ -182,11 +185,11 @@ internal sealed class PaddleApiClient : IPaddleApi
         try
         {
             return JsonSerializer.Deserialize<PaddleEnvelopeWire<T>>(text, JsonOptions)
-                ?? throw new PaddleApiException(operation, PaddleApiException.TransportFailure, null, null);
+                ?? throw new PaddleApiException(operation, PaddleFailureKind.UnreadableAnswer);
         }
         catch (JsonException ex)
         {
-            throw new PaddleApiException(operation, PaddleApiException.TransportFailure, null, null, ex);
+            throw new PaddleApiException(operation, PaddleFailureKind.UnreadableAnswer, innerException: ex);
         }
     }
 
@@ -200,6 +203,6 @@ internal sealed class PaddleApiClient : IPaddleApi
         where T : class
     {
         return ReadEnvelope<T>(text, operation).Data
-            ?? throw new PaddleApiException(operation, PaddleApiException.TransportFailure, null, null);
+            ?? throw new PaddleApiException(operation, PaddleFailureKind.UnreadableAnswer);
     }
 }

@@ -66,8 +66,8 @@ payment link in the Paddle dashboard to the domain you want.
 ## Settlement
 
 Payments settle only through the host's status polling: the host calls `GetStatusAsync`, which reads Paddle's own state of the
-transaction every time. The plugin takes no webhook, because the SDK gives a callback no way to settle a payment and a
-notification would change nothing. A paid status is trusted only when the answer names the requested transaction, the
+transaction every time. The plugin takes no webhook: a notification could only repeat what the status call already reads from Paddle, and
+the plugin would act on nothing in it. A paid status is trusted only when the answer names the requested transaction, the
 configured currency and a positive total.
 
 ## Refunds and cancelling

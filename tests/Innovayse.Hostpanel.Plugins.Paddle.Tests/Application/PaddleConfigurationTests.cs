@@ -7,7 +7,7 @@ using Innovayse.Hostpanel.Plugins.Paddle.Tests.Support;
 namespace Innovayse.Hostpanel.Plugins.Paddle.Tests.Application;
 
 /// <summary>How the settings of the plugin choose the environment, the currency and what is required.</summary>
-public class PaddleConfigurationTests
+public sealed class PaddleConfigurationTests
 {
     /// <summary>Sandbox mode calls the sandbox host, live mode the live host.</summary>
     /// <param name="mode">The mode setting.</param>

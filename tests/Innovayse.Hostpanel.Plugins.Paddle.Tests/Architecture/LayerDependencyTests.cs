@@ -8,7 +8,7 @@ namespace Innovayse.Hostpanel.Plugins.Paddle.Tests.Architecture;
 /// and only Infrastructure knows the outside world. The one exception is the entry point, which composes the layers.
 /// The check reads the signatures and local variables of every member through reflection, private ones included.
 /// </summary>
-public class LayerDependencyTests
+public sealed class LayerDependencyTests
 {
     /// <summary>The root namespace of the plugin.</summary>
     private const string Root = "Innovayse.Hostpanel.Plugins.Paddle";
