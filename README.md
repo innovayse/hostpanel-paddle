@@ -30,7 +30,6 @@ account, so pick one your account may sell.
 | Start a payment | `POST /transactions` | One item with a non-catalog price and product (created inline for this transaction), quantity one, automatic collection, tax inclusive, in the configured currency. The amount is the invoice amount in minor units, written as Paddle's text of the currency's lowest denomination. The payer is sent to `checkout.url`, which Paddle builds from the default payment link of your account. The address must be `https`, carry no credentials and carry `_ptxn=<transaction id>` for the transaction just created, or the payment is refused with an error saying the checkout address does not open the transaction. The host name is not pinned to a Paddle domain: see "Checkout address" below. |
 | Read the status | `GET /transactions/{id}` | `paid` and `completed` are `Paid` only when the answer is the one asked for: the transaction id equals the requested one, the currency is the configured currency and the total is a positive whole amount. Then the transaction id is the transaction id and the total and currency are reported for the host to compare with the invoice. A paid answer that fails any of these is kept pending and a warning is logged, so a payment is never credited without an amount. `canceled` is declined. `draft`, `ready`, `billed`, `past_due` and every unknown word are pending, so an unknown status never counts as paid. A transaction id Paddle does not know (404) is declined; an outage is raised so the host asks again. |
 | Refund | `GET /transactions/{id}`, `GET /adjustments`, then `POST /adjustments` | A partial refund adjustment (`action: refund`) on the transaction's line item for the exact amount. `pending_approval` and `approved` are accepted; `rejected`, `reversed` and unknown statuses are raised, never reported as done. |
-| Receive a webhook | none (verified locally) | Delivered by the host to the plugin's callback route; see "Webhooks" below. |
 
 Amounts: Paddle takes an amount as a string of the currency's lowest denomination, the same unit as the host's minor units,
 so the digits are passed through unchanged (`1050` is 10.50 US dollars and 1050 yen).
@@ -41,22 +40,21 @@ Configured on the Integrations page after installing the plugin.
 
 | Key | Type | Required | Meaning |
 |---|---|---|---|
-| `api_key` | secret | yes | A server-side API key from Paddle, Developer tools, Authentication. Stored encrypted by the host and never logged. Use a sandbox key (`pdl_sdbx_`) while the mode is `sandbox` and a live key (`pdl_live_`) with `live`: a key whose prefix names the other environment is refused before any call, so a live key is never sent to the sandbox or the other way round. |
-| `webhook_secret` | secret | no | Secret key of the notification destination for the webhook route. Needed to verify webhooks; without it every delivery is refused. |
+| `api_key` | secret | yes | A server-side API key from Paddle, Developer tools, Authentication. Stored encrypted by the host and never logged. A sandbox key starts with `pdl_sdbx_` and is the only key accepted while the mode is `sandbox`; a live key starts with `pdl_live_` and is the only key accepted with `live`. Any other key is refused before any call, so a live key is never sent to the sandbox, a sandbox key never to live and a key of unknown origin never anywhere. |
 | `mode` | select: `sandbox`, `live` | yes | Environment. An empty value means sandbox; any other value is refused, so a typo cannot reach live money. |
 | `currency` | select (25 currencies) | yes | The one currency the plugin charges in. The host offers Paddle only for invoices in this currency. |
 | `tax_category` | select | yes | Tax category of the product Paddle creates for each invoice. Defaults to `standard`. |
 
-Sandbox and live are separate Paddle accounts with separate keys, products settings and notification destinations.
+Sandbox and live are separate Paddle accounts with separate keys.
 
 ## Checkout address
 
 Paddle opens the checkout on the default payment link of your account, which is either a Paddle-hosted checkout or a page
 on your own approved domain, so the plugin cannot pin the address to one Paddle domain. It accepts an address that is `https`,
 has no user name or password and carries the `_ptxn` of the transaction it just created. The address comes from Paddle's
-answer to an authenticated call, never from the payer or the host. The manifest `externalOrigins` lists the Paddle-hosted
-checkout origins only; it governs the content a plugin page may load, and this plugin has no page, so a custom payment link
-domain needs nothing added there. Set the default payment link in the Paddle dashboard to the domain you want.
+answer to an authenticated call, never from the payer or the host. The manifest declares no
+external origins, because the plugin has no page, so a custom payment link domain needs nothing added there. Set the default
+payment link in the Paddle dashboard to the domain you want.
 
 ## Set up in Paddle
 
@@ -64,42 +62,21 @@ domain needs nothing added there. Set the default payment link in the Paddle das
    approved domain). Without one Paddle refuses to create a transaction. Set the success redirect of that checkout to
    your panel so the payer comes back after paying.
 2. Create an API key and paste it into `api_key`.
-3. Create a notification destination (Developer tools, Notifications) with the URL below, subscribe it to the events listed
-   under "Webhooks", and paste its secret key into `webhook_secret`.
 
-## Webhooks
+## Settlement
 
-The plugin declares one callback route in `plugin.json` (`api.callbacks`, with the `endpoints` capability) and receives it
-through `IPluginEndpoints`:
-
-```text
-https://<your panel>/api/plugins/paddle/callback/webhook
-```
-
-Subscribe the destination to the transaction and adjustment events you want Paddle to report as delivered.
-
-What the plugin does with a delivery:
-
-- It reads the `Paddle-Signature` header (`ts=<unix seconds>;h1=<hex>`), computes the HMAC SHA256 of `ts:<raw body bytes>` with the
-  webhook secret and compares it in constant time with every `h1` in the header (a header carries two while a secret
-  rotates). The timestamp must be within five minutes of the clock in either direction, so a captured delivery cannot be
-  replayed later. A missing header, a malformed one, a wrong signature, a changed body and a stale timestamp are all
-  answered `400` as plain text that says nothing about why. With no `webhook_secret` saved every delivery is answered `400`.
-- The signature is checked over the raw bytes exactly as received; the body is never decoded or re-encoded first, so a body
-  that is not valid UTF-8 is still verified correctly.
-- A delivery that verified is answered `200` so Paddle sees a healthy destination and stops retrying. Nothing in the event
-  is stored or acted on.
-- The SDK gives a callback no way to settle a payment, so the webhook never decides a payment's state. Payments settle
-  through `GetStatusAsync`, which the host's reconciliation polls and which always reads Paddle's own state.
+Payments settle only through the host's status polling: the host calls `GetStatusAsync`, which reads Paddle's own state of the
+transaction every time. The plugin takes no webhook, because the SDK gives a callback no way to settle a payment and a
+notification would change nothing. A paid status is trusted only when the answer names the requested transaction, the
+configured currency and a positive total.
 
 ## Refunds and cancelling
 
 The host calls `RefundAsync(RefundInstruction)`. Paddle has no idempotency key for an adjustment, so the host's `RefundId`
 is written into the adjustment's reason (`Refund issued by the merchant, reference <RefundId>`). On a retry the plugin lists
 the refund adjustments of the transaction and answers the standing one (waiting for approval or approved) whose reason names
-the same refund id, exactly, instead of creating another. Only when none carries the id does it fall back to the total the
-SDK describes for gateways without a key: when the standing refunds already add up to `AlreadyRefundedMinor + AmountMinor`
-it answers the newest of them. That fallback cannot tell this refund from one made outside the plugin, so the id always wins.
+the same refund id, exactly, instead of creating another. No other adjustment is taken for it, so a refund made by hand in
+the Paddle dashboard is never mistaken for the host's.
 The reason may be shown to the payer by Paddle. If Paddle holds more refunds than one page of 200, the plugin fails closed rather than
 guess. The overload without a refund id cannot tell a retry from a new refund and always creates one.
 
@@ -116,7 +93,7 @@ The plugin does not implement `IPaymentCancelPlugin`: an unpaid transaction need
 
 ## Testing against the sandbox
 
-Needs a Paddle sandbox account with a default payment link, an API key and a notification destination. Set `mode` to
+Needs a Paddle sandbox account with a default payment link, and an API key. Set `mode` to
 `sandbox`, create an invoice in the configured currency, pay it with a Paddle test card, return to the panel, and check
 that the invoice is paid and the Gateway Transaction Log shows the transaction id. Then refund from the admin invoice and
 check the adjustment in the sandbox dashboard.
@@ -131,16 +108,16 @@ dotnet test Innovayse.Hostpanel.Plugins.Paddle.sln -c Release
 
 The tests run against a fake HTTP handler that answers canned Paddle JSON, so they need no network and no credentials.
 They cover the request bodies and headers, the checkout address check, the status mapping, refunds and their retry,
-configuration, webhook signature verification, the layer rules, and that `plugin.json` reads as the SDK manifest, names the
+configuration, the API key and mode check, the layer rules, and that `plugin.json` reads as the SDK manifest, names the
 entry point and declares exactly the settings the code reads.
 
 Layout:
 
 ```
 src/Innovayse.Hostpanel.Plugins.Paddle/
-  Domain/            currencies, amounts, status words, signature check, transaction and webhook value types, enums
+  Domain/            currencies, amounts, status words, API key check, transaction value types, enums
   Application/       PaddlePaymentGateway (the entry point), status mapping, Interfaces/IPaddleApi (the port)
-  Infrastructure/    PaddleApiClient, request bodies, endpoints, Dtos/ (Paddle JSON), Configuration/, Exceptions/, Webhooks/
+  Infrastructure/    PaddleApiClient, request bodies, endpoints, Dtos/ (Paddle JSON), Configuration/, Exceptions/
   plugin.json        the manifest shipped in the package
   assets/icon.svg    the plugin icon named by "icon" in plugin.json (plain SVG, no script or external reference)
 screenshots/   the cover and three screenshots the marketplace shows (WebP, at most 2 MiB each), shipped in the package
@@ -184,11 +161,20 @@ Confirm it with a sandbox account before going live:
 - The success redirect of the checkout brings the payer back to the panel; the plugin does not send a return address.
 - The currencies in the `currency` setting are all accepted for checkout by your account and take amounts in the minor unit.
 
+## Brand assets
+
+The Paddle name and logo belong to Paddle. The logo in `src/Innovayse.Hostpanel.Plugins.Paddle/assets/icon.svg` and in the
+images under `design/` and `screenshots/` is Paddle's own logo as published on paddle.com, with its shapes and colours
+unchanged, used only to identify the integration. Source:
+`https://www.paddle.com/_next/static/media/paddle-logo.3nuh_p47ikphg.svg` (light on dark) and
+`https://www.paddle.com/_next/static/media/paddle-logo-inverted.02kelud1d95as.svg` (dark on light). This plugin is made and
+published by Innovayse.
+
 ## Security
 
-- The API key and the webhook secret are `Secret` settings, kept out of logs, exception messages and `ToString`.
+- The API key is a `Secret` setting, kept out of logs, exception messages and `ToString`.
 - Responses from Paddle are never copied into errors: a failure carries the operation, the HTTP status, Paddle's error code
   and its request id only.
 - Paddle ids are escaped before they are put in a path or a query.
-- A webhook without a valid, fresh signature is refused and moves nothing.
+- The API key must positively match the mode before any call is made.
 - Report vulnerabilities privately to Innovayse; do not open a public issue with credentials in it.

@@ -158,7 +158,7 @@ public class PaddleRefundTests
         Assert.Equal(1, harness.Handler.Count(HttpMethod.Post, AdjustmentsPath));
     }
 
-    /// <summary>The refund id written in the reason finds the earlier adjustment even when the recorded totals would not say it happened.</summary>
+    /// <summary>The refund id written in the reason finds the earlier adjustment whatever total the host recorded.</summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
     public async Task RefundAsync_FindsTheEarlierRefundByItsIdBeforeLookingAtTotals()
@@ -172,22 +172,23 @@ public class PaddleRefundTests
         Assert.Equal(0, harness.Handler.Count(HttpMethod.Post, AdjustmentsPath));
     }
 
-    /// <summary>With no adjustment carrying the id, a standing total that covers the refund is taken as the earlier refund, the documented fallback.</summary>
+    /// <summary>A standing adjustment that does not carry the refund id, such as a refund made by hand in the dashboard, is never taken for the host refund, so the refund is made.</summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
-    public async Task RefundAsync_FallsBackToTheTotalWhenNoAdjustmentCarriesTheId()
+    public async Task RefundAsync_NeverTakesAnAdjustmentWithoutTheIdForTheRefund()
     {
         var harness = HarnessWithTransaction();
         harness.Handler.Reply(
             HttpMethod.Get,
             AdjustmentsPath,
             HttpStatusCode.OK,
-            PaddleSamples.AdjustmentList(false, PaddleSamples.AdjustmentObject(reason: "Refund issued by hand")));
+            PaddleSamples.AdjustmentList(false, PaddleSamples.AdjustmentObject(id: "adj_by_hand", reason: "Refund issued by hand")));
+        harness.Handler.Reply(HttpMethod.Post, AdjustmentsPath, HttpStatusCode.Created, PaddleSamples.Adjustment());
 
         var reference = await harness.Gateway.RefundAsync(First, CancellationToken.None);
 
         Assert.Equal(PaddleSamples.AdjustmentId, reference);
-        Assert.Equal(0, harness.Handler.Count(HttpMethod.Post, AdjustmentsPath));
+        Assert.Equal(1, harness.Handler.Count(HttpMethod.Post, AdjustmentsPath));
     }
 
     /// <summary>A rejected earlier adjustment is not a refund, so the retry creates a new one.</summary>

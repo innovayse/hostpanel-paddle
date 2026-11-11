@@ -3,7 +3,7 @@
     <AssemblyName>Innovayse.Hostpanel.Plugins.Paddle</AssemblyName>
     <RootNamespace>Innovayse.Hostpanel.Plugins.Paddle</RootNamespace>
     <Version>1.0.0</Version>
-    <Description>Paddle payment gateway plugin for Hostpanel: hosted checkout through Paddle Billing, refunds through adjustments and webhook signature verification.</Description>
+    <Description>Paddle payment gateway plugin for Hostpanel: hosted checkout through Paddle Billing and refunds through adjustments.</Description>
   </PropertyGroup>
 
   <ItemGroup>

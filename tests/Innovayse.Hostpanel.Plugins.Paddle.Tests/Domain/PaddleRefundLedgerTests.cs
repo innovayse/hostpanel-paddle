@@ -2,7 +2,7 @@ using Innovayse.Hostpanel.Plugins.Paddle.Domain;
 
 namespace Innovayse.Hostpanel.Plugins.Paddle.Tests.Domain;
 
-/// <summary>Telling a retried refund from a new one: by the refund id in the reason first, by the reported total as a fallback.</summary>
+/// <summary>Telling a retried refund from a new one by the refund id in the reason, and by nothing else.</summary>
 public class PaddleRefundLedgerTests
 {
     /// <summary>The refund id the tests retry.</summary>
@@ -11,22 +11,23 @@ public class PaddleRefundLedgerTests
     /// <summary>The reason the plugin writes for <see cref="RefundId"/>.</summary>
     private static readonly string Reason = PaddleRefundLedger.ReasonFor(RefundId);
 
-    /// <summary>The reason names the refund id exactly, and an empty id is refused.</summary>
+    /// <summary>The reason names the refund id, and a refund without an id gets a reason that names none.</summary>
     [Fact]
-    public void ReasonFor_NamesTheRefundId()
+    public void ReasonFor_NamesTheRefundIdWhenThereIsOne()
     {
         Assert.EndsWith(RefundId, Reason, StringComparison.Ordinal);
-        Assert.Throws<ArgumentException>(() => PaddleRefundLedger.ReasonFor(" "));
+        Assert.DoesNotContain("reference", PaddleRefundLedger.ReasonFor(null), StringComparison.Ordinal);
+        Assert.False(string.IsNullOrWhiteSpace(PaddleRefundLedger.ReasonFor(" ")));
     }
 
     /// <summary>With no refund on record nothing is earlier.</summary>
     [Fact]
     public void FindEarlier_ReturnsNullWithoutRefunds()
     {
-        Assert.Null(PaddleRefundLedger.FindEarlier([], RefundId, 0, 400));
+        Assert.Null(PaddleRefundLedger.FindEarlier([], RefundId));
     }
 
-    /// <summary>An adjustment that carries the refund id is the earlier refund, even when the totals would not say so.</summary>
+    /// <summary>An adjustment that carries the refund id exactly is the earlier refund, and a longer id that merely starts the same is not.</summary>
     [Fact]
     public void FindEarlier_MatchesTheRefundIdExactly()
     {
@@ -37,9 +38,7 @@ public class PaddleRefundLedgerTests
             new("adj_3", "approved", "100", "Refund issued by the merchant, reference other"),
         ];
 
-        var earlier = PaddleRefundLedger.FindEarlier(adjustments, RefundId, 5000, 400);
-
-        Assert.Equal("adj_2", earlier?.Id);
+        Assert.Equal("adj_2", PaddleRefundLedger.FindEarlier(adjustments, RefundId)?.Id);
     }
 
     /// <summary>A rejected adjustment with the refund id moved no money, so it is not the earlier refund.</summary>
@@ -48,41 +47,24 @@ public class PaddleRefundLedgerTests
     {
         PaddleAdjustment[] adjustments = [new("adj_1", "rejected", "400", Reason)];
 
-        Assert.Null(PaddleRefundLedger.FindEarlier(adjustments, RefundId, 0, 400));
+        Assert.Null(PaddleRefundLedger.FindEarlier(adjustments, RefundId));
     }
 
-    /// <summary>Without the id, the standing total that covers the recorded amount plus this refund identifies the newest standing adjustment.</summary>
+    /// <summary>A standing adjustment without the refund id, such as a refund made by hand, is never taken for the host's refund whatever its amount.</summary>
     [Fact]
-    public void FindEarlier_FallsBackToTheTotalWhenNoAdjustmentCarriesTheId()
+    public void FindEarlier_NeverTakesAnAdjustmentThatDoesNotCarryTheId()
     {
-        PaddleAdjustment[] adjustments =
-        [
-            new("adj_1", "approved", "300", null),
-            new("adj_2", "pending_approval", "400", null),
-        ];
+        PaddleAdjustment[] adjustments = [new("adj_1", "approved", "400", "Refund issued by hand"), new("adj_2", "approved", "400", null)];
 
-        var earlier = PaddleRefundLedger.FindEarlier(adjustments, RefundId, 300, 400);
-
-        Assert.Equal("adj_2", earlier?.Id);
+        Assert.Null(PaddleRefundLedger.FindEarlier(adjustments, RefundId));
     }
 
-    /// <summary>When the total does not yet cover this refund it is a new one.</summary>
+    /// <summary>A rejected or reversed adjustment never counts as a refund.</summary>
     [Fact]
-    public void FindEarlier_ReturnsNullWhenTheTotalDoesNotCoverTheRefund()
+    public void Counts_IsFalseForRejectedAndReversedAdjustments()
     {
-        PaddleAdjustment[] adjustments = [new("adj_1", "approved", "300", null)];
-
-        Assert.Null(PaddleRefundLedger.FindEarlier(adjustments, RefundId, 300, 400));
-    }
-
-    /// <summary>A rejected or reversed adjustment moved no money and never counts.</summary>
-    [Fact]
-    public void FindEarlier_IgnoresRejectedAndReversedAdjustments()
-    {
-        PaddleAdjustment[] adjustments = [new("adj_1", "rejected", "400", null), new("adj_2", "reversed", "400", null)];
-
-        Assert.Null(PaddleRefundLedger.FindEarlier(adjustments, RefundId, 0, 400));
-        Assert.False(PaddleRefundLedger.Counts(adjustments[0]));
-        Assert.False(PaddleRefundLedger.Counts(adjustments[1]));
+        Assert.False(PaddleRefundLedger.Counts(new PaddleAdjustment("adj_1", "rejected", "400", null)));
+        Assert.False(PaddleRefundLedger.Counts(new PaddleAdjustment("adj_2", "reversed", "400", null)));
+        Assert.True(PaddleRefundLedger.Counts(new PaddleAdjustment("adj_3", "pending_approval", "400", null)));
     }
 }

@@ -6,9 +6,6 @@ internal static class PaddleConfigKeys
     /// <summary>The Paddle API key; stored encrypted by the host.</summary>
     public const string ApiKey = "api_key";
 
-    /// <summary>The secret key of the notification destination, which signs every webhook delivery; stored encrypted by the host.</summary>
-    public const string WebhookSecret = "webhook_secret";
-
     /// <summary>The environment, <c>sandbox</c> or <c>live</c>.</summary>
     public const string Mode = "mode";
 

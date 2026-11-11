@@ -4,22 +4,23 @@ namespace Innovayse.Hostpanel.Plugins.Paddle.Domain;
 
 /// <summary>
 /// Reads the refunds Paddle already holds for a transaction. Paddle has no idempotency key for an adjustment, so the host's
-/// refund id is written into the adjustment's reason and a retry finds its own adjustment by it. Only when no adjustment
-/// carries the id does the total Paddle reports decide, the way the SDK describes for gateways without a key.
+/// refund id is written into the adjustment's reason and a retry finds its own adjustment by it, exactly. No other
+/// adjustment is ever taken for it, so a refund made by hand in the Paddle dashboard is never mistaken for the host's.
 /// </summary>
 internal static class PaddleRefundLedger
 {
-    /// <summary>The text before the refund id in the reason; Paddle requires a reason and may show it to the payer.</summary>
-    private const string ReasonPrefix = "Refund issued by the merchant, reference ";
+    /// <summary>The reason of a refund that has no refund id; Paddle requires a reason and may show it to the payer.</summary>
+    private const string Reason = "Refund issued by the merchant";
 
-    /// <summary>Writes the reason of a refund, which names the host's refund id.</summary>
-    /// <param name="refundId">The host's stable refund id.</param>
-    /// <returns>The reason text.</returns>
-    /// <exception cref="ArgumentException"><paramref name="refundId"/> is null, empty or white space.</exception>
-    public static string ReasonFor(string refundId)
+    /// <summary>The text that follows <see cref="Reason"/> before the refund id.</summary>
+    private const string ReferenceLead = ", reference ";
+
+    /// <summary>Writes the reason of a refund.</summary>
+    /// <param name="refundId">The host's stable refund id, or <see langword="null"/> for a refund that cannot be retried.</param>
+    /// <returns>The reason text, naming the refund id when there is one.</returns>
+    public static string ReasonFor(string? refundId)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(refundId);
-        return ReasonPrefix + refundId;
+        return string.IsNullOrWhiteSpace(refundId) ? Reason : Reason + ReferenceLead + refundId;
     }
 
     /// <summary>Tells whether an adjustment still stands as a refund: waiting for approval or approved. A rejected or reversed one moved no money.</summary>
@@ -34,26 +35,10 @@ internal static class PaddleRefundLedger
     /// <summary>Finds the earlier refund a repeated request stands for.</summary>
     /// <param name="adjustments">Every refund adjustment of the transaction, oldest first.</param>
     /// <param name="refundId">The host's stable refund id of this refund.</param>
-    /// <param name="alreadyRefundedMinor">What the host recorded as refunded before this refund, in minor units.</param>
-    /// <param name="amountMinor">The amount of this refund, in minor units.</param>
-    /// <returns>
-    /// The standing adjustment whose reason names <paramref name="refundId"/>. When there is none, the newest standing
-    /// adjustment if the standing total is at least <paramref name="alreadyRefundedMinor"/> plus
-    /// <paramref name="amountMinor"/>: that fallback also covers a refund made before the id was written, but it cannot tell
-    /// this refund from one made outside the plugin, so the id always wins. Otherwise <see langword="null"/>.
-    /// </returns>
-    public static PaddleAdjustment? FindEarlier(
-        IReadOnlyList<PaddleAdjustment> adjustments, string refundId, long alreadyRefundedMinor, long amountMinor)
+    /// <returns>The newest standing adjustment whose reason names <paramref name="refundId"/>, or <see langword="null"/> when there is none.</returns>
+    public static PaddleAdjustment? FindEarlier(IReadOnlyList<PaddleAdjustment> adjustments, string refundId)
     {
-        var standing = adjustments.Where(Counts).ToList();
         var reason = ReasonFor(refundId);
-        var byId = standing.LastOrDefault(a => string.Equals(a.Reason, reason, StringComparison.Ordinal));
-        if (byId is not null)
-        {
-            return byId;
-        }
-
-        var total = standing.Sum(a => PaddleAmounts.ToMinor(a.Total) ?? 0);
-        return total >= alreadyRefundedMinor + amountMinor ? standing.LastOrDefault() : null;
+        return adjustments.LastOrDefault(a => Counts(a) && string.Equals(a.Reason, reason, StringComparison.Ordinal));
     }
 }

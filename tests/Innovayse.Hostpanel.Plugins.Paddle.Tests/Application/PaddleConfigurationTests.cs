@@ -47,14 +47,16 @@ public class PaddleConfigurationTests
         Assert.Empty(harness.Handler.Requests);
     }
 
-    /// <summary>A key of the other environment than the mode is refused before anything is sent, and the message never carries the key.</summary>
+    /// <summary>A key that does not positively belong to the environment of the mode, whether of the other environment or of no known one, is refused before anything is sent, and the message never carries the key.</summary>
     /// <param name="mode">The mode setting.</param>
-    /// <param name="apiKey">The API key of the other environment.</param>
+    /// <param name="apiKey">The API key that does not suit the mode.</param>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Theory]
     [InlineData("live", "pdl_sdbx_apikey_secret-VALUE")]
     [InlineData("sandbox", "pdl_live_apikey_secret-VALUE")]
     [InlineData(null, "pdl_live_apikey_secret-VALUE")]
+    [InlineData("sandbox", "unknown-prefix-secret-VALUE")]
+    [InlineData("live", "unknown-prefix-secret-VALUE")]
     public async Task ApiKey_MustBelongToTheConfiguredMode(string? mode, string apiKey)
     {
         var harness = new GatewayHarness(new Dictionary<string, string?> { [PaddleConfigKeys.Mode] = mode, [PaddleConfigKeys.ApiKey] = apiKey });

@@ -4,10 +4,10 @@
   "name": "Paddle",
   "version": "1.0.0",
   "author": "Innovayse",
-  "description": "Card and wallet payments through Paddle Billing as merchant of record, with refunds and webhook signature verification.",
+  "description": "Card and wallet payments through Paddle Billing as merchant of record, with refunds.",
   "type": "Payment",
   "category": "Payment Gateways",
-  "color": "#0b1220",
+  "color": "#04060A",
   "tags": ["payments", "checkout", "merchant-of-record", "paddle"],
   "icon": "assets/icon.svg",
   "entryPoint": "Innovayse.Hostpanel.Plugins.Paddle.Application.PaddlePaymentGateway",
@@ -19,20 +19,6 @@
   "supportUrl": "https://github.com/innovayse/hostpanel-paddle/issues",
   "showInIntegrations": true,
   "integrationsCategory": "Payment Gateways",
-  "capabilities": [
-    "endpoints"
-  ],
-  "api": {
-    "callbacks": [
-      { "method": "post", "path": "/webhook" }
-    ]
-  },
-  "externalOrigins": [
-    "https://pay.paddle.io",
-    "https://sandbox-pay.paddle.io",
-    "https://buy.paddle.com",
-    "https://sandbox-buy.paddle.com"
-  ],
   "settings": [
     {
       "key": "api_key",
@@ -40,13 +26,6 @@
       "type": "secret",
       "required": true,
       "description": "setting.apiKey.help"
-    },
-    {
-      "key": "webhook_secret",
-      "label": "setting.webhookSecret",
-      "type": "secret",
-      "required": false,
-      "description": "setting.webhookSecret.help"
     },
     {
       "key": "mode",
@@ -119,8 +98,6 @@
     "en": {
       "setting.apiKey": "API key",
       "setting.apiKey.help": "A server-side API key created in Paddle under Developer tools, Authentication. Use a sandbox key while the mode is Sandbox.",
-      "setting.webhookSecret": "Webhook secret",
-      "setting.webhookSecret.help": "The secret key of the notification destination you created in Paddle for /api/plugins/paddle/callback/webhook. Needed to verify the signature of every webhook delivery; without it deliveries are refused.",
       "setting.mode": "Mode",
       "setting.mode.help": "Sandbox sends every call to Paddle's sandbox and moves no money. Switch to Live only with a live API key.",
       "setting.currency": "Currency",
@@ -131,8 +108,6 @@
     "ru": {
       "setting.apiKey": "API-ключ",
       "setting.apiKey.help": "Серверный API-ключ, созданный в Paddle в разделе Developer tools, Authentication. Пока выбран режим Sandbox, используйте ключ песочницы.",
-      "setting.webhookSecret": "Секрет вебхука",
-      "setting.webhookSecret.help": "Секретный ключ получателя уведомлений, созданного в Paddle для /api/plugins/paddle/callback/webhook. Нужен для проверки подписи каждой доставки вебхука; без него доставки отклоняются.",
       "setting.mode": "Режим",
       "setting.mode.help": "Sandbox отправляет все запросы в песочницу Paddle и не двигает деньги. Переключайтесь на Live только с боевым ключом.",
       "setting.currency": "Валюта",
@@ -143,8 +118,6 @@
     "hy": {
       "setting.apiKey": "API բանալի",
       "setting.apiKey.help": "Paddle-ում Developer tools, Authentication բաժնում ստեղծված սերվերային API բանալի։ Sandbox ռեժիմում օգտագործեք փորձարկման բանալին։",
-      "setting.webhookSecret": "Webhook գաղտնիք",
-      "setting.webhookSecret.help": "Paddle-ում /api/plugins/paddle/callback/webhook հասցեի համար ստեղծված ծանուցման ստացողի գաղտնի բանալին։ Պետք է յուրաքանչյուր webhook-ի ստորագրությունը ստուգելու համար, առանց դրա առաքումները մերժվում են։",
       "setting.mode": "Ռեժիմ",
       "setting.mode.help": "Sandbox ռեժիմը բոլոր հարցումները ուղարկում է Paddle-ի փորձարկման միջավայր և գումար չի տեղափոխում։ Live անցեք միայն իրական բանալիով։",
       "setting.currency": "Արժույթ",

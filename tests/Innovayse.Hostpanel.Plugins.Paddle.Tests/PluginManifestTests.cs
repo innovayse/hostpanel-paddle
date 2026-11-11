@@ -4,7 +4,6 @@ using Innovayse.Hostpanel.Plugins.Paddle.Application;
 using Innovayse.Hostpanel.Plugins.Paddle.Domain;
 using Innovayse.Hostpanel.Plugins.Paddle.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.Paddle.Infrastructure.Configuration;
-using Hostpanel.Sdk.Plugins.Endpoints;
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Manifest;
 using Hostpanel.Sdk.Plugins.Payment;
@@ -42,23 +41,17 @@ public class PluginManifestTests
         Assert.True(manifest.ShowInIntegrations);
     }
 
-    /// <summary>
-    /// The webhook is declared as a callback route with no permission and no streaming, the manifest promises the
-    /// endpoints capability, and the gateway implements the interface that promise means.
-    /// </summary>
+    /// <summary>The plugin declares no capability and no route: settlement is the host polling the status, so there is nothing to forward.</summary>
     [Fact]
-    public void Manifest_DeclaresTheWebhookAsACallbackRoute()
+    public void Manifest_DeclaresNoCapabilitiesOrRoutes()
     {
         var manifest = Load();
 
-        Assert.Equal(new[] { PluginCapabilities.Endpoints }, manifest.Capabilities.ToArray());
-        var route = Assert.Single(manifest.Api.Callbacks);
-        Assert.Equal(PluginRouteMethod.Post, route.Method);
-        Assert.Equal(PaddlePaymentGateway.WebhookRoute, route.Path);
-        Assert.Empty(manifest.Api.CallbackProblems());
+        Assert.Empty(manifest.Capabilities);
+        Assert.Empty(manifest.Api.Callbacks);
         Assert.Empty(manifest.Api.Client);
         Assert.Empty(manifest.Api.Admin);
-        Assert.True(typeof(IPluginEndpoints).IsAssignableFrom(typeof(PaddlePaymentGateway)));
+        Assert.Empty(manifest.ExternalOrigins);
     }
 
     /// <summary>The gateway does not claim the cancel capability: an unpaid transaction needs no call and lapses on Paddle's side.</summary>
@@ -106,8 +99,6 @@ public class PluginManifestTests
 
         Assert.Equal(PluginSettingType.Secret, settings[PaddleConfigKeys.ApiKey].Type);
         Assert.True(settings[PaddleConfigKeys.ApiKey].Required);
-        Assert.Equal(PluginSettingType.Secret, settings[PaddleConfigKeys.WebhookSecret].Type);
-        Assert.False(settings[PaddleConfigKeys.WebhookSecret].Required);
 
         var mode = settings[PaddleConfigKeys.Mode];
         Assert.Equal(PluginSettingType.Select, mode.Type);
@@ -126,7 +117,6 @@ public class PluginManifestTests
         var read = new[]
         {
             PaddleConfigKeys.ApiKey,
-            PaddleConfigKeys.WebhookSecret,
             PaddleConfigKeys.Mode,
             PaddleConfigKeys.Currency,
             PaddleConfigKeys.TaxCategory,
@@ -192,22 +182,6 @@ public class PluginManifestTests
             Assert.Contains(setting.Label, manifest.Locales["en"].Keys);
             Assert.NotNull(setting.Description);
             Assert.Contains(setting.Description, manifest.Locales["en"].Keys);
-        }
-    }
-
-    /// <summary>Every external origin is an https origin with no path, and the Paddle hosts the checkout page can be on are listed.</summary>
-    [Fact]
-    public void Manifest_ExternalOriginsAreHttpsOriginsWithoutAPath()
-    {
-        var origins = Load().ExternalOrigins;
-
-        Assert.Contains("https://pay.paddle.io", origins);
-        Assert.Contains("https://sandbox-pay.paddle.io", origins);
-        foreach (var origin in origins)
-        {
-            Assert.True(Uri.TryCreate(origin, UriKind.Absolute, out var uri));
-            Assert.Equal(Uri.UriSchemeHttps, uri!.Scheme);
-            Assert.Equal(uri.GetLeftPart(UriPartial.Authority), origin);
         }
     }
 
