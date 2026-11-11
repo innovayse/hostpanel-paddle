@@ -1,5 +1,6 @@
 using System.Net;
 using Hostpanel.Sdk.Plugins.Enums;
+using Innovayse.Hostpanel.Plugins.Paddle.Infrastructure.Configuration;
 using Innovayse.Hostpanel.Plugins.Paddle.Infrastructure.Exceptions;
 using Innovayse.Hostpanel.Plugins.Paddle.Tests.Support;
 
@@ -33,7 +34,7 @@ public class PaddleGetStatusTests
     [Fact]
     public async Task GetStatusAsync_ReportsAZeroDecimalAmountAsIs()
     {
-        var harness = new GatewayHarness();
+        var harness = new GatewayHarness(new Dictionary<string, string?> { [PaddleConfigKeys.Currency] = "JPY" });
         harness.Handler.Reply(HttpMethod.Get, PaddleSamples.TransactionPath, HttpStatusCode.OK, PaddleSamples.Transaction("completed", "1500", "JPY"));
 
         var result = await harness.Gateway.GetStatusAsync(PaddleSamples.TransactionId, CancellationToken.None);
@@ -75,17 +76,33 @@ public class PaddleGetStatusTests
         Assert.Equal(GatewayPaymentState.Declined, result.State);
     }
 
-    /// <summary>A paid transaction in a currency the plugin does not know reports no amount, so the host cannot be told a wrong one.</summary>
+    /// <summary>
+    /// A paid transaction whose answer is not the one asked for, or carries no currency, an unknown or other currency, or no
+    /// usable total, is never paid: it stays pending, because a payment must not be credited without an amount.
+    /// </summary>
+    /// <param name="total">The total in the answer, or <see langword="null"/> for none.</param>
+    /// <param name="currency">The currency in the answer, or <see langword="null"/> for none.</param>
+    /// <param name="id">The transaction id in the answer, or <see langword="null"/> for none.</param>
     /// <returns>A task that completes when the assertions have run.</returns>
-    [Fact]
-    public async Task GetStatusAsync_ReportsNoAmountForAnUnknownCurrency()
+    [Theory]
+    [InlineData("1050", null, PaddleSamples.TransactionId)]
+    [InlineData("1050", "XYZ", PaddleSamples.TransactionId)]
+    [InlineData("1050", "EUR", PaddleSamples.TransactionId)]
+    [InlineData(null, "USD", PaddleSamples.TransactionId)]
+    [InlineData("abc", "USD", PaddleSamples.TransactionId)]
+    [InlineData("10.50", "USD", PaddleSamples.TransactionId)]
+    [InlineData("0", "USD", PaddleSamples.TransactionId)]
+    [InlineData("1050", "USD", null)]
+    [InlineData("1050", "USD", "txn_other")]
+    public async Task GetStatusAsync_KeepsAnUnusablePaidAnswerPending(string? total, string? currency, string? id)
     {
         var harness = new GatewayHarness();
-        harness.Handler.Reply(HttpMethod.Get, PaddleSamples.TransactionPath, HttpStatusCode.OK, PaddleSamples.Transaction("completed", "1050", "XYZ"));
+        harness.Handler.Reply(HttpMethod.Get, PaddleSamples.TransactionPath, HttpStatusCode.OK, PaddleSamples.Transaction("completed", total, currency, id));
 
         var result = await harness.Gateway.GetStatusAsync(PaddleSamples.TransactionId, CancellationToken.None);
 
-        Assert.Equal(GatewayPaymentState.Paid, result.State);
+        Assert.Equal(GatewayPaymentState.Pending, result.State);
+        Assert.Null(result.TransactionId);
         Assert.Null(result.AmountMinor);
         Assert.Null(result.Currency);
     }

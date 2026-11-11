@@ -90,9 +90,9 @@ internal sealed class PaddleApiClient : IPaddleApi
 
     /// <inheritdoc/>
     /// <exception cref="PaddleApiException">Paddle refused the call or could not be reached.</exception>
-    public async Task<PaddleAdjustment> CreateRefundAsync(string transactionId, string lineItemId, long amountMinor, CancellationToken ct)
+    public async Task<PaddleAdjustment> CreateRefundAsync(string transactionId, string lineItemId, long amountMinor, string reason, CancellationToken ct)
     {
-        var body = PaddleRequests.Refund(transactionId, lineItemId, amountMinor);
+        var body = PaddleRequests.Refund(transactionId, lineItemId, amountMinor, reason);
         var text = await SendAsync(HttpMethod.Post, PaddleEndpoints.Adjustments, "create refund", body, ct);
         return Read<PaddleAdjustmentWire>(text, "create refund").ToDomain();
     }

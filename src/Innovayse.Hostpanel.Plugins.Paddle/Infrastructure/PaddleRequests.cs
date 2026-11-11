@@ -23,9 +23,6 @@ internal static class PaddleRequests
     /// <summary>The adjustment type that covers part of a transaction or of one of its items.</summary>
     private const string PartialType = "partial";
 
-    /// <summary>The reason recorded on a refund; Paddle requires one and may show it to the payer.</summary>
-    private const string RefundReason = "Refund issued by the merchant";
-
     /// <summary>The prefix of the name given to the product Paddle creates for an invoice.</summary>
     private const string InvoiceNamePrefix = "Invoice ";
 
@@ -84,8 +81,9 @@ internal static class PaddleRequests
     /// <param name="transactionId">The Paddle transaction id.</param>
     /// <param name="lineItemId">The id of the transaction's line item.</param>
     /// <param name="amountMinor">The amount to refund, in minor units.</param>
+    /// <param name="reason">The reason to record on the adjustment, which carries the host refund id.</param>
     /// <returns>The JSON body.</returns>
-    public static string Refund(string transactionId, string lineItemId, long amountMinor)
+    public static string Refund(string transactionId, string lineItemId, long amountMinor, string reason)
     {
         var item = new JsonObject
         {
@@ -97,7 +95,7 @@ internal static class PaddleRequests
         {
             ["action"] = RefundAction,
             ["type"] = PartialType,
-            ["reason"] = RefundReason,
+            ["reason"] = reason,
             ["transaction_id"] = transactionId,
             ["items"] = new JsonArray(item),
         };

@@ -43,7 +43,7 @@ public class PaddleRefundTests
         Assert.Equal("refund", root.GetProperty("action").GetString());
         Assert.Equal("partial", root.GetProperty("type").GetString());
         Assert.Equal(PaddleSamples.TransactionId, root.GetProperty("transaction_id").GetString());
-        Assert.False(string.IsNullOrWhiteSpace(root.GetProperty("reason").GetString()));
+        Assert.Equal(PaddleSamples.RefundReason, root.GetProperty("reason").GetString());
         var item = Assert.Single(root.GetProperty("items").EnumerateArray());
         Assert.Equal(PaddleSamples.LineItemId, item.GetProperty("item_id").GetString());
         Assert.Equal("partial", item.GetProperty("type").GetString());
@@ -156,6 +156,38 @@ public class PaddleRefundTests
         await harness.Gateway.RefundAsync(First with { RefundId = "refund-2", AlreadyRefundedMinor = 400 }, CancellationToken.None);
 
         Assert.Equal(1, harness.Handler.Count(HttpMethod.Post, AdjustmentsPath));
+    }
+
+    /// <summary>The refund id written in the reason finds the earlier adjustment even when the recorded totals would not say it happened.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task RefundAsync_FindsTheEarlierRefundByItsIdBeforeLookingAtTotals()
+    {
+        var harness = HarnessWithTransaction();
+        harness.Handler.Reply(HttpMethod.Get, AdjustmentsPath, HttpStatusCode.OK, PaddleSamples.AdjustmentList(false, PaddleSamples.AdjustmentObject()));
+
+        var reference = await harness.Gateway.RefundAsync(First with { AlreadyRefundedMinor = 9000 }, CancellationToken.None);
+
+        Assert.Equal(PaddleSamples.AdjustmentId, reference);
+        Assert.Equal(0, harness.Handler.Count(HttpMethod.Post, AdjustmentsPath));
+    }
+
+    /// <summary>With no adjustment carrying the id, a standing total that covers the refund is taken as the earlier refund, the documented fallback.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task RefundAsync_FallsBackToTheTotalWhenNoAdjustmentCarriesTheId()
+    {
+        var harness = HarnessWithTransaction();
+        harness.Handler.Reply(
+            HttpMethod.Get,
+            AdjustmentsPath,
+            HttpStatusCode.OK,
+            PaddleSamples.AdjustmentList(false, PaddleSamples.AdjustmentObject(reason: "Refund issued by hand")));
+
+        var reference = await harness.Gateway.RefundAsync(First, CancellationToken.None);
+
+        Assert.Equal(PaddleSamples.AdjustmentId, reference);
+        Assert.Equal(0, harness.Handler.Count(HttpMethod.Post, AdjustmentsPath));
     }
 
     /// <summary>A rejected earlier adjustment is not a refund, so the retry creates a new one.</summary>

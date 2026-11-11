@@ -3,12 +3,12 @@ using System.Text;
 namespace Innovayse.Hostpanel.Plugins.Paddle.Domain.Webhooks;
 
 /// <summary>
-/// One webhook delivery exactly as Paddle sent it: the <c>Paddle-Signature</c> header and the raw body. The body must stay
-/// byte for byte as received, because the signature is computed over it.
+/// One webhook delivery exactly as Paddle sent it: the <c>Paddle-Signature</c> header and the raw body bytes. The body is kept as bytes
+/// exactly as received, because the signature is computed over them and a decode and re-encode would change them.
 /// </summary>
 /// <param name="Signature">The <c>Paddle-Signature</c> header, for example <c>ts=1671552777;h1=eb4d0d...</c>.</param>
-/// <param name="Body">The request body, unmodified.</param>
-public sealed record PaddleWebhookDelivery(string? Signature, string Body)
+/// <param name="Body">The request body bytes, unmodified.</param>
+internal sealed record PaddleWebhookDelivery(string? Signature, ReadOnlyMemory<byte> Body)
 {
     /// <summary>The name of the header that carries the signature.</summary>
     public const string SignatureHeader = "Paddle-Signature";
@@ -27,12 +27,11 @@ public sealed record PaddleWebhookDelivery(string? Signature, string Body)
 
     /// <summary>Builds a delivery from a header map and the raw body.</summary>
     /// <param name="headers">The request headers; names are matched without regard to case.</param>
-    /// <param name="body">The raw request body.</param>
+    /// <param name="body">The raw request body bytes.</param>
     /// <returns>The delivery; a missing header is <see langword="null"/> and makes verification fail.</returns>
-    public static PaddleWebhookDelivery FromHeaders(IReadOnlyDictionary<string, string> headers, string body)
+    public static PaddleWebhookDelivery FromHeaders(IReadOnlyDictionary<string, string> headers, ReadOnlyMemory<byte> body)
     {
         ArgumentNullException.ThrowIfNull(headers);
-        ArgumentNullException.ThrowIfNull(body);
 
         var byName = new Dictionary<string, string>(headers, StringComparer.OrdinalIgnoreCase);
         return new PaddleWebhookDelivery(byName.GetValueOrDefault(SignatureHeader), body);

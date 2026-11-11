@@ -5,7 +5,7 @@ namespace Innovayse.Hostpanel.Plugins.Paddle.Infrastructure.Exceptions;
 /// the operation, the HTTP status, Paddle's error code and its request id, and nothing else: no response body, no
 /// credential and no payer data.
 /// </summary>
-public sealed class PaddleApiException : Exception
+internal sealed class PaddleApiException : Exception
 {
     /// <summary>The <see cref="HttpStatus"/> of a failure that produced no HTTP status (a timeout or a broken connection).</summary>
     public const int TransportFailure = 0;
@@ -24,14 +24,10 @@ public sealed class PaddleApiException : Exception
         Exception? innerException = null)
         : base(BuildMessage(operation, httpStatus, errorCode, requestId), innerException)
     {
-        Operation = operation;
         HttpStatus = httpStatus;
         ErrorCode = errorCode;
         RequestId = requestId;
     }
-
-    /// <summary>Gets what was being done when the call failed.</summary>
-    public string Operation { get; }
 
     /// <summary>Gets the HTTP status, or <see cref="TransportFailure"/> when there was none.</summary>
     public int HttpStatus { get; }

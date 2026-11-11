@@ -21,7 +21,13 @@ public class PaddleConfigurationTests
     [InlineData("", "sandbox-api.paddle.com")]
     public async Task Mode_ChoosesTheEnvironment(string? mode, string host)
     {
-        var harness = new GatewayHarness(new Dictionary<string, string?> { [PaddleConfigKeys.Mode] = mode });
+        var settings = new Dictionary<string, string?> { [PaddleConfigKeys.Mode] = mode };
+        if (string.Equals(mode, "live", StringComparison.OrdinalIgnoreCase))
+        {
+            settings[PaddleConfigKeys.ApiKey] = "pdl_live_apikey_test";
+        }
+
+        var harness = new GatewayHarness(settings);
         harness.Handler.Reply(HttpMethod.Get, PaddleSamples.TransactionPath, HttpStatusCode.OK, PaddleSamples.Transaction("ready"));
 
         await harness.Gateway.GetStatusAsync(PaddleSamples.TransactionId, CancellationToken.None);
@@ -38,6 +44,24 @@ public class PaddleConfigurationTests
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => harness.Gateway.GetStatusAsync(PaddleSamples.TransactionId, CancellationToken.None));
 
+        Assert.Empty(harness.Handler.Requests);
+    }
+
+    /// <summary>A key of the other environment than the mode is refused before anything is sent, and the message never carries the key.</summary>
+    /// <param name="mode">The mode setting.</param>
+    /// <param name="apiKey">The API key of the other environment.</param>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Theory]
+    [InlineData("live", "pdl_sdbx_apikey_secret-VALUE")]
+    [InlineData("sandbox", "pdl_live_apikey_secret-VALUE")]
+    [InlineData(null, "pdl_live_apikey_secret-VALUE")]
+    public async Task ApiKey_MustBelongToTheConfiguredMode(string? mode, string apiKey)
+    {
+        var harness = new GatewayHarness(new Dictionary<string, string?> { [PaddleConfigKeys.Mode] = mode, [PaddleConfigKeys.ApiKey] = apiKey });
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => harness.Gateway.GetStatusAsync(PaddleSamples.TransactionId, CancellationToken.None));
+
+        Assert.DoesNotContain("secret-VALUE", ex.Message, StringComparison.Ordinal);
         Assert.Empty(harness.Handler.Requests);
     }
 

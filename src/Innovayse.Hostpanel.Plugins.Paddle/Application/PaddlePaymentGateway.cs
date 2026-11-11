@@ -10,7 +10,6 @@ using Innovayse.Hostpanel.Plugins.Paddle.Domain.Webhooks;
 using Innovayse.Hostpanel.Plugins.Paddle.Infrastructure;
 using Innovayse.Hostpanel.Plugins.Paddle.Infrastructure.Configuration;
 using Innovayse.Hostpanel.Plugins.Paddle.Infrastructure.Exceptions;
-using Innovayse.Hostpanel.Plugins.Paddle.Infrastructure.Webhooks;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
@@ -21,8 +20,9 @@ namespace Innovayse.Hostpanel.Plugins.Paddle.Application;
 /// the product catalog; the payer is sent to the checkout address Paddle returns and pays there. Paddle is the merchant of
 /// record: it sells to the payer, calculates and collects the tax and pays the merchant out. The plugin reads the
 /// transaction when the host asks for the status, and refunds through adjustments on request. It also answers the Paddle
-/// webhook the host forwards to the callback route declared in <c>plugin.json</c> (<see cref="IPluginEndpoints"/>). It does
-/// not implement <see cref="IPaymentCancelPlugin"/>: an unpaid transaction needs no call and lapses on Paddle's side.
+/// webhook the host forwards to the callback route declared in <c>plugin.json</c> (<see cref="IPluginEndpoints"/>): it
+/// verifies the signature and acknowledges the delivery. It does not implement <see cref="IPaymentCancelPlugin"/>: an
+/// unpaid transaction needs no call and lapses on Paddle's side.
 /// Configured from the admin Integrations page through the <c>integration:paddle:*</c> settings.
 /// </summary>
 public sealed class PaddlePaymentGateway : PaymentGatewayBase, IPaymentPlugin, IPluginEndpoints
@@ -56,12 +56,6 @@ public sealed class PaddlePaymentGateway : PaymentGatewayBase, IPaymentPlugin, I
 
     /// <summary>The body answered when the plugin has no webhook secret and so can verify nothing.</summary>
     private const string NotConfigured = "Webhook is not configured";
-
-    /// <summary>The prefix of the store key under which a seen event is recorded.</summary>
-    private const string EventKeyPrefix = "paddle:event:";
-
-    /// <summary>The longest event id recorded: the store key, with its prefix, must stay within the store's 200 characters.</summary>
-    private const int MaxEventIdLength = 150;
 
     /// <summary>Structured logger, also passed through to the API client.</summary>
     private readonly ILogger<PaddlePaymentGateway> _logger;
@@ -108,16 +102,18 @@ public sealed class PaddlePaymentGateway : PaymentGatewayBase, IPaymentPlugin, I
     public string CurrencyCode => ConfiguredCurrency().Numeric;
 
     /// <inheritdoc/>
+    /// <exception cref="InvalidOperationException">The address Paddle returned for the payer does not open the transaction that was created.</exception>
     public async Task<PaymentSession> CreatePaymentAsync(PaymentInstruction instruction, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(instruction);
 
         var transaction = await CreateClient().CreateTransactionAsync(instruction, ConfiguredCurrency(), ConfiguredTaxCategory(), ct);
 
-        // The payer is sent to the address Paddle names; it must be https and open this very transaction.
+        // The payer is sent to the address Paddle names. The host name is not pinned, because Paddle opens the checkout on
+        // the merchant's own payment link; the address must be https and open this very transaction.
         if (string.IsNullOrEmpty(transaction.Id) || !PaddleCheckoutUrls.Opens(transaction.CheckoutUrl, transaction.Id))
         {
-            throw new PaddleApiException("create transaction", PaddleApiException.TransportFailure, null, null);
+            throw new InvalidOperationException("Paddle: the checkout address does not open the transaction that was created.");
         }
 
         return new PaymentSession(transaction.Id, transaction.CheckoutUrl!);
@@ -128,126 +124,119 @@ public sealed class PaddlePaymentGateway : PaymentGatewayBase, IPaymentPlugin, I
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(gatewayOrderId);
 
+        PaddleTransaction transaction;
         try
         {
-            return PaddleTransactionStatusMapper.Map(await CreateClient().GetTransactionAsync(gatewayOrderId, ct));
+            transaction = await CreateClient().GetTransactionAsync(gatewayOrderId, ct);
         }
         catch (PaddleApiException ex) when (ex.HttpStatus == NotFoundStatus)
         {
             // The session is unknown to Paddle: treated as declined, like a session that never completed.
             return new GatewayPaymentStatus(GatewayPaymentState.Declined, null, ex.ErrorCode);
         }
+
+        var status = PaddleTransactionStatusMapper.Map(transaction, gatewayOrderId, ConfiguredCurrency());
+        if (status.State != GatewayPaymentState.Paid && PaddleTransactionStatusMapper.IsPaidStatus(transaction))
+        {
+            _logger.LogWarning(
+                "Paddle reports transaction {TransactionId} as paid, but the answer does not match the request or carries no usable amount, so it is kept pending",
+                gatewayOrderId);
+        }
+
+        return status;
     }
 
     /// <inheritdoc/>
     /// <remarks>
     /// This overload carries no refund id and no recorded total, so it cannot tell a retry from a new refund and always
-    /// makes one. The host calls <see cref="RefundAsync(RefundInstruction, CancellationToken)"/> instead.
+    /// makes one, under a fresh reference. The host calls <see cref="RefundAsync(RefundInstruction, CancellationToken)"/> instead.
     /// </remarks>
     public async Task<string> RefundAsync(string gatewayOrderId, long amountMinor, CancellationToken ct)
     {
-        return await RefundCoreAsync(gatewayOrderId, amountMinor, null, ct);
+        return await RefundCoreAsync(
+            new RefundInstruction(gatewayOrderId, amountMinor, Guid.NewGuid().ToString("N"), AlreadyRefundedMinor: 0), false, ct);
     }
 
     /// <inheritdoc/>
     /// <remarks>
-    /// Paddle has no idempotency key for an adjustment, so a retry is recognised by the total Paddle reports:
-    /// <see cref="RefundInstruction.AlreadyRefundedMinor"/> plus this amount already covered by the refunds Paddle holds
-    /// means the refund happened, and the earlier adjustment is answered instead of a second one being made.
+    /// Paddle has no idempotency key for an adjustment. The host's <see cref="RefundInstruction.RefundId"/> is written into
+    /// the adjustment's reason, and a retry finds its own adjustment by it and answers that instead of making a second one.
+    /// Only when no adjustment carries the id does the total Paddle reports decide: <see cref="RefundInstruction.AlreadyRefundedMinor"/>
+    /// plus this amount already covered means the refund happened.
     /// </remarks>
     public async Task<string> RefundAsync(RefundInstruction instruction, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(instruction);
         ArgumentOutOfRangeException.ThrowIfNegative(instruction.AlreadyRefundedMinor);
-        return await RefundCoreAsync(instruction.GatewayOrderId, instruction.AmountMinor, instruction.AlreadyRefundedMinor, ct);
+        return await RefundCoreAsync(instruction, true, ct);
     }
 
     /// <inheritdoc/>
     /// <remarks>
-    /// Verifies the <c>Paddle-Signature</c> locally, drops an event already seen and answers the plain text acknowledgement
-    /// Paddle waits for: 200 for an accepted or repeated delivery, 400 for one whose signature did not verify. The SDK
-    /// gives a callback no way to settle a payment, so the event never decides a payment's state: payments settle through
-    /// <see cref="GetStatusAsync"/>, which the host's reconciliation polls and which always reads Paddle's own state.
+    /// Verifies the <c>Paddle-Signature</c> locally over the raw body bytes and acknowledges the delivery with the plain text
+    /// answer Paddle waits for: 200 for a delivery that verified, 400 for one that did not. The SDK gives a callback no way
+    /// to settle a payment, so nothing in the event is used: payments settle through <see cref="GetStatusAsync"/>, which the
+    /// host's reconciliation polls and which always reads Paddle's own state. The endpoint exists so that Paddle sees a
+    /// healthy destination and a forged request is refused.
     /// </remarks>
-    public async Task<PluginReply> HandleAsync(PluginCall call, CancellationToken ct)
+    public Task<PluginReply> HandleAsync(PluginCall call, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(call);
 
         if (call.Area != PluginArea.Callback || call.Method != PluginRouteMethod.Post || call.Route != WebhookRoute)
         {
             // The host only forwards declared callback routes; this guards a call made some other way.
-            return PluginReply.Problem(404, "route_not_found");
+            return Task.FromResult(PluginReply.Problem(404, "route_not_found"));
         }
 
         var secret = GetConfig(PaddleConfigKeys.WebhookSecret);
         if (string.IsNullOrWhiteSpace(secret))
         {
             _logger.LogWarning("A Paddle webhook arrived but webhook_secret is not set, so it cannot be verified");
-            return Text(400, NotConfigured);
+            return Task.FromResult(Text(400, NotConfigured));
         }
 
-        var delivery = PaddleWebhookDelivery.FromHeaders(FirstValues(call.Headers), Encoding.UTF8.GetString(call.Body.Span));
+        var delivery = PaddleWebhookDelivery.FromHeaders(FirstValues(call.Headers), call.Body);
         if (!PaddleSignature.Verify(secret, delivery, _time.GetUtcNow()))
         {
             _logger.LogWarning("A Paddle webhook delivery failed signature verification and was ignored");
-            return Text(400, Refused);
+            return Task.FromResult(Text(400, Refused));
         }
 
-        // An event the plugin does not act on, or one without a usable id, is acknowledged and dropped: a non 2xx answer
-        // would only make Paddle send it again.
-        var webhookEvent = PaddleWebhookEventParser.Parse(delivery.Body);
-        if (webhookEvent?.Id is not { Length: > 0 and <= MaxEventIdLength } eventId
-            || !PaddleWebhookEventTypes.IsKnown(webhookEvent.EventType)
-            || !eventId.All(IsStoreKeyCharacter))
-        {
-            return Text(200, Acknowledged);
-        }
-
-        var key = EventKeyPrefix + eventId;
-        if (await call.Store.GetAsync(key, ct) is not null)
-        {
-            _logger.LogInformation("Paddle event {EventId} was delivered again and is ignored", eventId);
-            return Text(200, Acknowledged);
-        }
-
-        // Written only after the signature verified, so an unsigned request can never fill the plugin's store quota. The
-        // store has no compare and set, so two simultaneous deliveries may both pass the read; nothing here changes a
-        // payment, so the worst case is one extra log line.
-        await call.Store.SetAsync(key, $"{webhookEvent.EventType};{webhookEvent.State};{webhookEvent.GatewayOrderId}", ct);
-        _logger.LogInformation(
-            "Paddle event {EventId} verified: {EventType} implies {State} for transaction {TransactionId}",
-            eventId, webhookEvent.EventType, webhookEvent.State, webhookEvent.GatewayOrderId);
-        return Text(200, Acknowledged);
+        return Task.FromResult(Text(200, Acknowledged));
     }
 
     /// <summary>Refunds a paid transaction.</summary>
-    /// <param name="gatewayOrderId">The Paddle transaction id.</param>
-    /// <param name="amountMinor">The amount in minor units.</param>
-    /// <param name="alreadyRefundedMinor">What the host recorded as refunded before this refund, or <see langword="null"/> when the caller cannot say and no retry check is made.</param>
+    /// <param name="instruction">The transaction, the amount, the host's refund id and the total the host recorded before this refund.</param>
+    /// <param name="checkForEarlier">Whether to look for a refund that already carries this refund id or covers it, which is true for a call that can be a retry.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The Paddle adjustment id; the same one on a retry of a refund that happened.</returns>
-    /// <exception cref="ArgumentException"><paramref name="gatewayOrderId"/> is empty.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="amountMinor"/> is not above zero.</exception>
+    /// <exception cref="ArgumentException">The transaction id is empty.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The amount is not above zero.</exception>
     /// <exception cref="InvalidOperationException">The transaction holds no paid amount that can be refunded.</exception>
     /// <exception cref="PaddleApiException">Paddle refused the refund or could not be reached, or the refund did not happen.</exception>
-    private async Task<string> RefundCoreAsync(string gatewayOrderId, long amountMinor, long? alreadyRefundedMinor, CancellationToken ct)
+    private async Task<string> RefundCoreAsync(RefundInstruction instruction, bool checkForEarlier, CancellationToken ct)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(gatewayOrderId);
-        if (amountMinor <= 0)
+        ArgumentException.ThrowIfNullOrWhiteSpace(instruction.GatewayOrderId);
+        if (instruction.AmountMinor <= 0)
         {
-            throw new ArgumentOutOfRangeException(nameof(amountMinor), amountMinor, "A refund amount must be positive.");
+            throw new ArgumentOutOfRangeException(nameof(instruction), instruction.AmountMinor, "A refund amount must be positive.");
         }
 
         var client = CreateClient();
-        var transaction = await client.GetTransactionAsync(gatewayOrderId, ct);
-        if (!PaddleTransactionStatusMapper.IsRefundable(transaction) || string.IsNullOrEmpty(transaction.LineItemId))
+        var transaction = await client.GetTransactionAsync(instruction.GatewayOrderId, ct);
+        if (!PaddleTransactionStatusMapper.IsPaidStatus(transaction) || string.IsNullOrEmpty(transaction.LineItemId))
         {
             throw new InvalidOperationException("Paddle: the transaction has no paid amount that can be refunded.");
         }
 
-        if (alreadyRefundedMinor is { } recorded)
+        if (checkForEarlier)
         {
-            var earlier = PaddleRefundLedger.FindEarlier(await client.ListRefundsAsync(gatewayOrderId, ct), recorded, amountMinor);
+            var earlier = PaddleRefundLedger.FindEarlier(
+                await client.ListRefundsAsync(instruction.GatewayOrderId, ct),
+                instruction.RefundId,
+                instruction.AlreadyRefundedMinor,
+                instruction.AmountMinor);
             if (earlier?.Id is { Length: > 0 } earlierId)
             {
                 return earlierId;
@@ -255,10 +244,16 @@ public sealed class PaddlePaymentGateway : PaymentGatewayBase, IPaymentPlugin, I
         }
 
         // Paddle itself refuses a refund beyond what was paid, so a repeated call cannot over-refund the transaction.
-        var adjustment = await client.CreateRefundAsync(gatewayOrderId, transaction.LineItemId, amountMinor, ct);
+        var adjustment = await client.CreateRefundAsync(
+            instruction.GatewayOrderId,
+            transaction.LineItemId,
+            instruction.AmountMinor,
+            PaddleRefundLedger.ReasonFor(instruction.RefundId),
+            ct);
         if (string.IsNullOrEmpty(adjustment.Id) || !PaddleRefundLedger.Counts(adjustment))
         {
-            _logger.LogWarning("Paddle refund of transaction {TransactionId} ended with status {Status}", gatewayOrderId, adjustment.Status);
+            _logger.LogWarning(
+                "Paddle refund of transaction {TransactionId} ended with status {Status}", instruction.GatewayOrderId, adjustment.Status);
             throw new PaddleApiException("create refund", PaddleApiException.TransportFailure, null, null);
         }
 
@@ -282,14 +277,6 @@ public sealed class PaddlePaymentGateway : PaymentGatewayBase, IPaymentPlugin, I
         return first;
     }
 
-    /// <summary>Tells whether a character may appear in a plugin store key.</summary>
-    /// <param name="c">The character.</param>
-    /// <returns><see langword="true"/> for an ASCII letter or digit, or <c>.</c>, <c>-</c>, <c>_</c> or <c>:</c>.</returns>
-    private static bool IsStoreKeyCharacter(char c)
-    {
-        return char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_' or ':';
-    }
-
     /// <summary>Builds a plain text answer.</summary>
     /// <param name="status">The HTTP status.</param>
     /// <param name="body">The text.</param>
@@ -301,10 +288,20 @@ public sealed class PaddlePaymentGateway : PaymentGatewayBase, IPaymentPlugin, I
 
     /// <summary>Gets the low-level client for the plugin's current settings.</summary>
     /// <returns>A configured <see cref="IPaddleApi"/>.</returns>
-    /// <exception cref="InvalidOperationException">The API key is missing or the mode is not understood.</exception>
+    /// <exception cref="InvalidOperationException">The API key is missing, the mode is not understood, or the key belongs to the other environment.</exception>
     private IPaddleApi CreateClient()
     {
-        return new PaddleApiClient(_http, new PaddleClientOptions(ConfiguredMode(), Require(PaddleConfigKeys.ApiKey)), _logger);
+        var mode = ConfiguredMode();
+        var apiKey = Require(PaddleConfigKeys.ApiKey);
+
+        // Fail closed before any call: a sandbox key sent to live, or a live key sent to the sandbox, means a wrong setting.
+        // The message names the mode and never the key.
+        if (!PaddleApiKeys.Suits(mode, apiKey))
+        {
+            throw new InvalidOperationException($"Paddle: the '{PaddleConfigKeys.ApiKey}' setting belongs to the other environment than the '{PaddleConfigKeys.Mode}' setting ({mode}).");
+        }
+
+        return new PaddleApiClient(_http, new PaddleClientOptions(mode, apiKey), _logger);
     }
 
     /// <summary>Reads the <c>mode</c> setting; an empty one means the sandbox, so a half-configured plugin moves no real money.</summary>

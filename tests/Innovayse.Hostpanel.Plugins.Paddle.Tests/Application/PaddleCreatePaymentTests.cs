@@ -118,7 +118,9 @@ public class PaddleCreatePaymentTests
         var harness = new GatewayHarness();
         harness.Handler.Reply(HttpMethod.Post, "/transactions", HttpStatusCode.Created, PaddleSamples.Created(url));
 
-        await Assert.ThrowsAsync<PaddleApiException>(() => harness.Gateway.CreatePaymentAsync(Instruction, CancellationToken.None));
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => harness.Gateway.CreatePaymentAsync(Instruction, CancellationToken.None));
+
+        Assert.Contains("checkout address does not open the transaction", ex.Message, StringComparison.Ordinal);
     }
 
     /// <summary>A refusal by Paddle is raised with the code and request id only, and neither the key nor Paddle's detail leaks.</summary>

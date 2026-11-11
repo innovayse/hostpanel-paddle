@@ -27,8 +27,8 @@ account, so pick one your account may sell.
 
 | Host operation | Paddle API | Notes |
 |---|---|---|
-| Start a payment | `POST /transactions` | One item with a non-catalog price and product (created inline for this transaction), quantity one, automatic collection, tax inclusive, in the configured currency. The amount is the invoice amount in minor units, written as Paddle's text of the currency's lowest denomination. The payer is sent to `checkout.url`, which Paddle builds from the default payment link of your account. The address must be `https` and carry `_ptxn=<transaction id>` for the transaction just created, or it is refused. |
-| Read the status | `GET /transactions/{id}` | `paid` and `completed` are `Paid` with the transaction id as transaction id, plus the total and currency, which the host compares with the invoice. `canceled` is declined. `draft`, `ready`, `billed`, `past_due` and every unknown word are pending, so an unknown status never counts as paid. A transaction id Paddle does not know (404) is declined; an outage is raised so the host asks again. |
+| Start a payment | `POST /transactions` | One item with a non-catalog price and product (created inline for this transaction), quantity one, automatic collection, tax inclusive, in the configured currency. The amount is the invoice amount in minor units, written as Paddle's text of the currency's lowest denomination. The payer is sent to `checkout.url`, which Paddle builds from the default payment link of your account. The address must be `https`, carry no credentials and carry `_ptxn=<transaction id>` for the transaction just created, or the payment is refused with an error saying the checkout address does not open the transaction. The host name is not pinned to a Paddle domain: see "Checkout address" below. |
+| Read the status | `GET /transactions/{id}` | `paid` and `completed` are `Paid` only when the answer is the one asked for: the transaction id equals the requested one, the currency is the configured currency and the total is a positive whole amount. Then the transaction id is the transaction id and the total and currency are reported for the host to compare with the invoice. A paid answer that fails any of these is kept pending and a warning is logged, so a payment is never credited without an amount. `canceled` is declined. `draft`, `ready`, `billed`, `past_due` and every unknown word are pending, so an unknown status never counts as paid. A transaction id Paddle does not know (404) is declined; an outage is raised so the host asks again. |
 | Refund | `GET /transactions/{id}`, `GET /adjustments`, then `POST /adjustments` | A partial refund adjustment (`action: refund`) on the transaction's line item for the exact amount. `pending_approval` and `approved` are accepted; `rejected`, `reversed` and unknown statuses are raised, never reported as done. |
 | Receive a webhook | none (verified locally) | Delivered by the host to the plugin's callback route; see "Webhooks" below. |
 
@@ -41,13 +41,22 @@ Configured on the Integrations page after installing the plugin.
 
 | Key | Type | Required | Meaning |
 |---|---|---|---|
-| `api_key` | secret | yes | A server-side API key from Paddle, Developer tools, Authentication. Stored encrypted by the host and never logged. Use a sandbox key while the mode is `sandbox`. |
+| `api_key` | secret | yes | A server-side API key from Paddle, Developer tools, Authentication. Stored encrypted by the host and never logged. Use a sandbox key (`pdl_sdbx_`) while the mode is `sandbox` and a live key (`pdl_live_`) with `live`: a key whose prefix names the other environment is refused before any call, so a live key is never sent to the sandbox or the other way round. |
 | `webhook_secret` | secret | no | Secret key of the notification destination for the webhook route. Needed to verify webhooks; without it every delivery is refused. |
 | `mode` | select: `sandbox`, `live` | yes | Environment. An empty value means sandbox; any other value is refused, so a typo cannot reach live money. |
 | `currency` | select (25 currencies) | yes | The one currency the plugin charges in. The host offers Paddle only for invoices in this currency. |
 | `tax_category` | select | yes | Tax category of the product Paddle creates for each invoice. Defaults to `standard`. |
 
 Sandbox and live are separate Paddle accounts with separate keys, products settings and notification destinations.
+
+## Checkout address
+
+Paddle opens the checkout on the default payment link of your account, which is either a Paddle-hosted checkout or a page
+on your own approved domain, so the plugin cannot pin the address to one Paddle domain. It accepts an address that is `https`,
+has no user name or password and carries the `_ptxn` of the transaction it just created. The address comes from Paddle's
+answer to an authenticated call, never from the payer or the host. The manifest `externalOrigins` lists the Paddle-hosted
+checkout origins only; it governs the content a plugin page may load, and this plugin has no page, so a custom payment link
+domain needs nothing added there. Set the default payment link in the Paddle dashboard to the domain you want.
 
 ## Set up in Paddle
 
@@ -67,29 +76,31 @@ through `IPluginEndpoints`:
 https://<your panel>/api/plugins/paddle/callback/webhook
 ```
 
-Subscribe the destination to `transaction.paid`, `transaction.completed`, `transaction.canceled`, `transaction.past_due`,
-`transaction.payment_failed`, `adjustment.created` and `adjustment.updated`.
+Subscribe the destination to the transaction and adjustment events you want Paddle to report as delivered.
 
 What the plugin does with a delivery:
 
-- It reads the `Paddle-Signature` header (`ts=<unix seconds>;h1=<hex>`), computes the HMAC SHA256 of `ts:<raw body>` with the
+- It reads the `Paddle-Signature` header (`ts=<unix seconds>;h1=<hex>`), computes the HMAC SHA256 of `ts:<raw body bytes>` with the
   webhook secret and compares it in constant time with every `h1` in the header (a header carries two while a secret
   rotates). The timestamp must be within five minutes of the clock in either direction, so a captured delivery cannot be
   replayed later. A missing header, a malformed one, a wrong signature, a changed body and a stale timestamp are all
   answered `400` as plain text that says nothing about why. With no `webhook_secret` saved every delivery is answered `400`.
-- A verified event is recorded once in the plugin store under its event id, with the event type and the payment state it
-  implies. A redelivery is answered `200` and changes nothing.
-- An event type the plugin does not act on, or a body that is not an event, is answered `200`, so Paddle does not keep
-  retrying it.
+- The signature is checked over the raw bytes exactly as received; the body is never decoded or re-encoded first, so a body
+  that is not valid UTF-8 is still verified correctly.
+- A delivery that verified is answered `200` so Paddle sees a healthy destination and stops retrying. Nothing in the event
+  is stored or acted on.
 - The SDK gives a callback no way to settle a payment, so the webhook never decides a payment's state. Payments settle
   through `GetStatusAsync`, which the host's reconciliation polls and which always reads Paddle's own state.
 
 ## Refunds and cancelling
 
-The host calls `RefundAsync(RefundInstruction)`. Paddle has no idempotency key for an adjustment, so a retry is recognised
-the way the SDK describes for such gateways: the plugin lists the refund adjustments of the transaction, and when the ones
-that stand (waiting for approval or approved) already add up to `AlreadyRefundedMinor + AmountMinor`, it answers the newest
-of them instead of creating another. If Paddle holds more refunds than one page of 200, the plugin fails closed rather than
+The host calls `RefundAsync(RefundInstruction)`. Paddle has no idempotency key for an adjustment, so the host's `RefundId`
+is written into the adjustment's reason (`Refund issued by the merchant, reference <RefundId>`). On a retry the plugin lists
+the refund adjustments of the transaction and answers the standing one (waiting for approval or approved) whose reason names
+the same refund id, exactly, instead of creating another. Only when none carries the id does it fall back to the total the
+SDK describes for gateways without a key: when the standing refunds already add up to `AlreadyRefundedMinor + AmountMinor`
+it answers the newest of them. That fallback cannot tell this refund from one made outside the plugin, so the id always wins.
+The reason may be shown to the payer by Paddle. If Paddle holds more refunds than one page of 200, the plugin fails closed rather than
 guess. The overload without a refund id cannot tell a retry from a new refund and always creates one.
 
 The plugin does not implement `IPaymentCancelPlugin`: an unpaid transaction needs no call and lapses on Paddle's side.

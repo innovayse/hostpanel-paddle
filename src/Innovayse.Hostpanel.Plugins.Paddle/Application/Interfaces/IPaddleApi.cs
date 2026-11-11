@@ -32,7 +32,8 @@ internal interface IPaddleApi
     /// <param name="transactionId">The Paddle transaction id.</param>
     /// <param name="lineItemId">The id of the transaction's line item.</param>
     /// <param name="amountMinor">The amount to refund, in minor units.</param>
+    /// <param name="reason">The reason to record on the adjustment, which carries the host refund id.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The adjustment Paddle created.</returns>
-    Task<PaddleAdjustment> CreateRefundAsync(string transactionId, string lineItemId, long amountMinor, CancellationToken ct);
+    Task<PaddleAdjustment> CreateRefundAsync(string transactionId, string lineItemId, long amountMinor, string reason, CancellationToken ct);
 }

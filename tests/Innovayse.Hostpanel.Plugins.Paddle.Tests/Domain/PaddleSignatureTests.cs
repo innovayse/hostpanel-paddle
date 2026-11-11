@@ -1,3 +1,4 @@
+using System.Text;
 using Innovayse.Hostpanel.Plugins.Paddle.Domain.Webhooks;
 using Innovayse.Hostpanel.Plugins.Paddle.Tests.Support;
 
@@ -19,7 +20,7 @@ public class PaddleSignatureTests
     /// <returns>The outcome.</returns>
     private static bool Verify(string? header, string body = Body, string secret = GatewayHarness.WebhookSecret)
     {
-        return PaddleSignature.Verify(secret, new PaddleWebhookDelivery(header, body), GatewayHarness.Now);
+        return PaddleSignature.Verify(secret, new PaddleWebhookDelivery(header, Encoding.UTF8.GetBytes(body)), GatewayHarness.Now);
     }
 
     /// <summary>A header signed with the secret over the exact body verifies.</summary>
@@ -36,6 +37,18 @@ public class PaddleSignatureTests
         var header = $"ts={Ts};h1={PaddleSigning.H1("old-secret", Ts, Body)};h1={PaddleSigning.H1(GatewayHarness.WebhookSecret, Ts, Body)}";
 
         Assert.True(Verify(header));
+    }
+
+    /// <summary>A body that is not valid UTF-8 is verified over its exact bytes, and a change to any byte is refused.</summary>
+    [Fact]
+    public void Verify_ChecksTheRawBytesOfABodyThatIsNotUtf8()
+    {
+        byte[] body = [0x7B, 0xFF, 0xFE, 0x80, 0x7D];
+        var header = PaddleSigning.Header(GatewayHarness.WebhookSecret, Ts, body);
+        byte[] changed = [0x7B, 0xFF, 0xFE, 0x81, 0x7D];
+
+        Assert.True(PaddleSignature.Verify(GatewayHarness.WebhookSecret, new PaddleWebhookDelivery(header, body), GatewayHarness.Now));
+        Assert.False(PaddleSignature.Verify(GatewayHarness.WebhookSecret, new PaddleWebhookDelivery(header, changed), GatewayHarness.Now));
     }
 
     /// <summary>A body changed by one character, or signed with another secret, is refused.</summary>

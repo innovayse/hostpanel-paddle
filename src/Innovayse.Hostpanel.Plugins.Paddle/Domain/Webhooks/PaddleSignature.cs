@@ -6,7 +6,7 @@ namespace Innovayse.Hostpanel.Plugins.Paddle.Domain.Webhooks;
 
 /// <summary>
 /// Verifies the <c>Paddle-Signature</c> of a webhook delivery. The header is <c>ts=&lt;unix seconds&gt;;h1=&lt;hex&gt;</c>:
-/// <c>h1</c> is the HMAC-SHA256 of <c>ts + ":" + body</c> keyed with the notification destination's secret. The header
+/// <c>h1</c> is the HMAC-SHA256 of <c>ts + ":" + body</c> over the raw body bytes keyed with the notification destination's secret. The header
 /// carries several <c>h1</c> values while Paddle rotates a secret, and any one that matches is enough.
 /// </summary>
 internal static class PaddleSignature
@@ -74,9 +74,10 @@ internal static class PaddleSignature
             return false;
         }
 
-        var expected = HMACSHA256.HashData(
-            Encoding.UTF8.GetBytes(secret),
-            Encoding.UTF8.GetBytes(timestamp + ":" + delivery.Body));
+        using var mac = IncrementalHash.CreateHMAC(HashAlgorithmName.SHA256, Encoding.UTF8.GetBytes(secret));
+        mac.AppendData(Encoding.UTF8.GetBytes(timestamp + ":"));
+        mac.AppendData(delivery.Body.Span);
+        var expected = mac.GetHashAndReset();
         return signatures.Any(candidate => Matches(candidate, expected));
     }
 

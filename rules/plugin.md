@@ -55,7 +55,11 @@ compose itself. `Architecture/LayerDependencyTests` enforces this.
 - **Never move money on an unverified request.** A webhook or callback without a valid signature
   is refused.
 - **No outbound call except to the vendor's own hosts.** An address the vendor returns is checked
-  against the vendor's host before the payer is sent to it.
+  against the vendor's host before the payer is sent to it. The one exception is a payment link the
+  merchant owns: the Paddle plugin cannot pin the checkout address to a Paddle domain, because Paddle opens
+  the checkout on the default payment link of the merchant's account, which may be a page on the merchant's
+  own approved domain. It checks instead that the address is `https`, carries no credentials and names the
+  transaction just created (`_ptxn`), and every API call still goes only to Paddle's own hosts.
 - **No external product names, internal system names or real merchant data** in code, comments,
   fixtures or documentation.
 
