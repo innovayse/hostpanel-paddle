@@ -26,6 +26,9 @@ public sealed class PaddleWireTests
     [InlineData("something_new")]
     [InlineData("2")]
     [InlineData("_")]
+    [InlineData("billed,ready")]
+    [InlineData(" completed")]
+    [InlineData("completed ")]
     public void Parse_ReturnsUnknownForAnythingElse(string? raw)
     {
         Assert.Equal(PaddleTransactionStatus.Unknown, PaddleWire.Parse(raw, PaddleTransactionStatus.Unknown));

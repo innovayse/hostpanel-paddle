@@ -5,8 +5,8 @@ internal static class PaddleWire
 {
     /// <summary>
     /// Reads a word such as <c>past_due</c> or <c>digital-goods</c> into the enum member named <c>PastDue</c> or
-    /// <c>DigitalGoods</c>. A word that is empty, numeric or not a member answers <paramref name="unknown"/>, so a status
-    /// Paddle adds later never throws and never counts as success.
+    /// <c>DigitalGoods</c>. A word that is empty, holds anything but letters or is not a member answers
+    /// <paramref name="unknown"/>, so a status Paddle adds later never throws and never counts as success.
     /// </summary>
     /// <typeparam name="TEnum">The status enum.</typeparam>
     /// <param name="raw">The word as Paddle sent it; may be <see langword="null"/>.</param>
@@ -21,7 +21,9 @@ internal static class PaddleWire
         }
 
         var key = raw.Replace("_", string.Empty, StringComparison.Ordinal).Replace("-", string.Empty, StringComparison.Ordinal);
-        if (key.Length == 0 || char.IsDigit(key[0]))
+        // Letters only: Enum.TryParse also reads a number, a comma separated list or surrounding spaces as a
+        // combination of members.
+        if (key.Length == 0 || !key.All(char.IsAsciiLetter))
         {
             return unknown;
         }
