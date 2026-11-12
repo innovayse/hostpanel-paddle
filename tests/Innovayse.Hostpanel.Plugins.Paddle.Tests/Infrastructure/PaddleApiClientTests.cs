@@ -1,4 +1,5 @@
 using System.Net;
+using Hostpanel.Sdk.Plugins.Http;
 using Innovayse.Hostpanel.Plugins.Paddle.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.Paddle.Infrastructure;
 using Innovayse.Hostpanel.Plugins.Paddle.Infrastructure.Configuration;
@@ -17,7 +18,11 @@ public sealed class PaddleApiClientTests
     /// <returns>The client.</returns>
     private static PaddleApiClient CreateClient(FakeHttpMessageHandler handler, PaddleMode mode = PaddleMode.Sandbox)
     {
-        return new PaddleApiClient(new HttpClient(handler), new PaddleClientOptions(mode, GatewayHarness.ApiKey), NullLogger.Instance);
+        return new PaddleApiClient(
+            new HttpClient(handler),
+            new PluginHttp(TimeProvider.System),
+            new PaddleClientOptions(mode, GatewayHarness.ApiKey),
+            NullLogger.Instance);
     }
 
     /// <summary>Every call carries the API key as a bearer token and pins the API version; no token request is made.</summary>
@@ -103,6 +108,30 @@ public sealed class PaddleApiClientTests
 
         Assert.Equal(PaddleFailureKind.Transport, ex.Kind);
         Assert.DoesNotContain(GatewayHarness.ApiKey, ex.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>An answer larger than the size limit is refused as a transport failure, not read into memory.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task GetTransactionAsync_WhenTheBodyIsOverTheLimit_RaisesATransportFailure()
+    {
+        var handler = new FakeHttpMessageHandler();
+        handler.Reply(
+            HttpMethod.Get, PaddleSamples.TransactionPath, HttpStatusCode.OK, new string('a', 1024 * 1024 + 1));
+
+        var ex = await Assert.ThrowsAsync<PaddleApiException>(
+            () => CreateClient(handler).GetTransactionAsync(PaddleSamples.TransactionId, CancellationToken.None));
+
+        Assert.Equal(PaddleFailureKind.Transport, ex.Kind);
+    }
+
+    /// <summary>The client of the host transport does not follow a redirect.</summary>
+    /// <returns>A task that completes when the check has run.</returns>
+    [Fact]
+    public async Task HttpClient_DoesNotFollowARedirect()
+    {
+        await PluginHttpContract.AssertRedirectIsNotFollowedAsync(
+            () => new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }));
     }
 
     /// <summary>A cancellation the caller asked for stays a cancellation and is not turned into a transport failure.</summary>

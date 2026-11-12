@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using Hostpanel.Sdk.Plugins.Http;
 using Hostpanel.Sdk.Plugins.Payment;
 using Innovayse.Hostpanel.Plugins.Paddle.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.Paddle.Domain;
@@ -31,7 +32,10 @@ internal sealed class PaddleApiClient : IPaddleApi
     /// <summary>The version of the Paddle Billing API.</summary>
     private const string ApiVersion = "1";
 
-    /// <summary>The longest one call to Paddle may take before it counts as a transport failure.</summary>
+    /// <summary>The most bytes of an answer of Paddle that are read; a longer body is a transport failure.</summary>
+    private const int MaxResponseBytes = 1024 * 1024;
+
+    /// <summary>The longest the headers, and then the body, of one call may take before it fails.</summary>
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(30);
 
     /// <summary>How the JSON answers of Paddle are read: property names are given on the wire records.</summary>
@@ -39,6 +43,9 @@ internal sealed class PaddleApiClient : IPaddleApi
 
     /// <summary>HTTP client used for every call to Paddle.</summary>
     private readonly HttpClient _http;
+
+    /// <summary>The SDK helper that sends under a deadline, checks the final host and reads a bounded body.</summary>
+    private readonly PluginHttp _pluginHttp;
 
     /// <summary>The environment and the API key.</summary>
     private readonly PaddleClientOptions _options;
@@ -48,11 +55,13 @@ internal sealed class PaddleApiClient : IPaddleApi
 
     /// <summary>Initializes the client.</summary>
     /// <param name="http">HTTP client used for every call.</param>
+    /// <param name="pluginHttp">The SDK helper every call is sent and read through.</param>
     /// <param name="options">The environment and API key.</param>
     /// <param name="logger">Structured logger.</param>
-    public PaddleApiClient(HttpClient http, PaddleClientOptions options, ILogger logger)
+    public PaddleApiClient(HttpClient http, PluginHttp pluginHttp, PaddleClientOptions options, ILogger logger)
     {
         _http = http;
+        _pluginHttp = pluginHttp;
         _options = options;
         _logger = logger;
     }
@@ -120,12 +129,12 @@ internal sealed class PaddleApiClient : IPaddleApi
             request.Content = new StringContent(jsonBody, Encoding.UTF8, JsonMediaType);
         }
 
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeout.CancelAfter(RequestTimeout);
         try
         {
-            using var response = await _http.SendAsync(request, timeout.Token);
-            var text = await response.Content.ReadAsStringAsync(timeout.Token);
+            using var response = await _pluginHttp.SendAsync(_http, request, RequestTimeout, ct);
+            PluginHttp.EnsureFinalHost(response, request.RequestUri!);
+            var bytes = await _pluginHttp.ReadBoundedAsync(response, MaxResponseBytes, RequestTimeout, ct);
+            var text = Encoding.UTF8.GetString(bytes);
             if (response.IsSuccessStatusCode)
             {
                 return text;
@@ -133,17 +142,20 @@ internal sealed class PaddleApiClient : IPaddleApi
 
             throw Failure(operation, (int)response.StatusCode, text);
         }
-        catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
+        catch (PluginHttpException ex)
         {
-            // Only the timeout fired: the caller did not cancel.
-            _logger.LogWarning("Paddle {Operation} timed out", operation);
-            throw new PaddleApiException(operation, PaddleFailureKind.Transport, innerException: ex);
+            throw Transport(operation, ex);
         }
-        catch (HttpRequestException ex)
-        {
-            _logger.LogWarning("Paddle {Operation} could not reach Paddle: {Reason}", operation, ex.GetType().Name);
-            throw new PaddleApiException(operation, PaddleFailureKind.Transport, innerException: ex);
-        }
+    }
+
+    /// <summary>Maps a failed transport step to the error.</summary>
+    /// <param name="operation">What was being done.</param>
+    /// <param name="ex">The SDK exception; its fixed message holds no address, so only its fault is logged.</param>
+    /// <returns>The exception to throw.</returns>
+    private PaddleApiException Transport(string operation, PluginHttpException ex)
+    {
+        _logger.LogWarning("Paddle {Operation} failed in transport: {Fault}", operation, ex.Fault);
+        return new PaddleApiException(operation, PaddleFailureKind.Transport);
     }
 
     /// <summary>Builds the exception for a failure answer, taking only the error code and request id from the body.</summary>

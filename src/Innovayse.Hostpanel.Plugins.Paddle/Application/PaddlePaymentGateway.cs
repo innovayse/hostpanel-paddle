@@ -1,4 +1,5 @@
 using Hostpanel.Sdk.Base;
+using Hostpanel.Sdk.Plugins.Http;
 using Hostpanel.Sdk.Plugins.Payment;
 using Innovayse.Hostpanel.Plugins.Paddle.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.Paddle.Domain;
@@ -39,6 +40,9 @@ public sealed class PaddlePaymentGateway : PaymentGatewayBase, IPaymentPlugin
 
     /// <summary>HTTP client used for every call to Paddle.</summary>
     private readonly HttpClient _http;
+
+    /// <summary>The SDK helper every call to Paddle is sent and read through, on the system clock.</summary>
+    private readonly PluginHttp _pluginHttp = new(TimeProvider.System);
 
     /// <summary>Initializes the gateway; called by the plugin activator through its public constructor.</summary>
     /// <param name="configuration">Composed configuration carrying the integration settings.</param>
@@ -198,7 +202,7 @@ public sealed class PaddlePaymentGateway : PaymentGatewayBase, IPaymentPlugin
             throw new InvalidOperationException($"Paddle: the '{PaddleConfigKeys.ApiKey}' setting does not match the '{PaddleConfigKeys.Mode}' setting ({mode}): a sandbox key starts with {PaddleApiKeys.SandboxPrefix} and a live key with {PaddleApiKeys.LivePrefix}.");
         }
 
-        return new PaddleApiClient(_http, new PaddleClientOptions(mode, apiKey), _logger);
+        return new PaddleApiClient(_http, _pluginHttp, new PaddleClientOptions(mode, apiKey), _logger);
     }
 
     /// <summary>Reads the <c>mode</c> setting; an empty one means the sandbox, so a half-configured plugin moves no real money.</summary>

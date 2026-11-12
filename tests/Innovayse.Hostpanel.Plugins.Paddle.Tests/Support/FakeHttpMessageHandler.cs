@@ -86,6 +86,7 @@ internal sealed class FakeHttpMessageHandler : HttpMessageHandler
         return new HttpResponseMessage(reply.Status)
         {
             Content = new StringContent(reply.Body, Encoding.UTF8, "application/json"),
+            RequestMessage = request,
         };
     }
 }
