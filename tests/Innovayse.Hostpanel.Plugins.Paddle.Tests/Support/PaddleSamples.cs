@@ -9,6 +9,9 @@ internal static class PaddleSamples
     /// <summary>The line item id used by the samples.</summary>
     public const string LineItemId = "txnitm_01h8bxpvx398a7zbawb5f2z0aa";
 
+    /// <summary>The customer id used by the samples.</summary>
+    public const string CustomerId = "ctm_01h8bxpvx398a7zbawb5f2z0cu";
+
     /// <summary>The adjustment id used by the samples.</summary>
     public const string AdjustmentId = "adj_01h8cdfhx7zbawb5f2z0tc1111";
 
@@ -99,6 +102,24 @@ internal static class PaddleSamples
         var more = hasMore ? "true" : "false";
         var data = string.Join(",", objects);
         return "{\"data\":[" + data + "],\"meta\":{\"request_id\":\"req-4\",\"pagination\":{\"per_page\":200,\"has_more\":" + more + "}}}";
+    }
+
+    /// <summary>Builds the answer to listing customers.</summary>
+    /// <param name="ids">The customer ids found; none for an address Paddle does not know.</param>
+    /// <returns>The JSON.</returns>
+    public static string CustomerList(params string[] ids)
+    {
+        var data = string.Join(",", ids.Select(id => "{\"id\":\"" + id + "\",\"status\":\"active\"}"));
+        return "{\"data\":[" + data + "],\"meta\":{\"request_id\":\"req-5\",\"pagination\":{\"per_page\":50,\"has_more\":false}}}";
+    }
+
+    /// <summary>Builds the answer to creating a customer.</summary>
+    /// <param name="id">The id of the new customer, or <see langword="null"/> for an answer that names none.</param>
+    /// <returns>The JSON.</returns>
+    public static string CustomerCreated(string? id = CustomerId)
+    {
+        var member = id is null ? string.Empty : "\"id\":\"" + id + "\",";
+        return "{\"data\":{" + member + "\"status\":\"active\"},\"meta\":{\"request_id\":\"req-6\"}}";
     }
 
     /// <summary>Builds a Paddle error body.</summary>

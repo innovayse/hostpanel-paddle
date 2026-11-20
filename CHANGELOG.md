@@ -6,6 +6,23 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-11-20
+
+### Added
+
+- The payer is a Paddle customer. When the host knows the payer's e-mail address, the plugin looks up the active Paddle customer for it (`GET /customers?email=`), creates one when there is none (`POST /customers`) and starts the transaction with that `customer_id`. The payer no longer retypes the address on the checkout and Paddle stops creating a duplicate customer for every invoice. Without an address the payment stays anonymous, as before. The address is sent only to Paddle and is never logged or put in an error message.
+- Cancel an unpaid transaction (`IPaymentCancelPlugin`). A draft or ready transaction is canceled with `PATCH /transactions/{id}`. An already canceled one answers `AlreadyCancelled` without a call, and a paid, completed or any other status answers `NotCancellable`.
+- Test Connection (`IPluginStatus`). The admin button makes a real authenticated read (`GET /event-types`): a refused key, a key of the other environment, a missing key and an outage are reported as unavailable, without the key or Paddle's text.
+- Tests for `PaddleCurrencies`, `PaddleTaxCategories`, `PaddleRequests` and `PaddleEndpoints`, for the timeouts on a fake clock, for the unsupported refund overload and for every new call.
+
+### Changed
+
+- The gateway takes its clock through an internal constructor, like the other payment plugins, and the request timeout runs on it, so tests pass the 30 second deadline without waiting.
+- `RefundAsync(string, long, CancellationToken)`, the overload without a refund id, now throws `NotSupportedException`. A retry of it would have created a second refund. The host calls the overload that takes a `RefundInstruction`.
+- `PaddleFailureKind` moves from `Domain/Enums` to `Infrastructure/Exceptions/Enums`, because it describes an Infrastructure exception (layout rule of `rules/plugin.md`). A new kind, `NotCanceled`, covers a cancel Paddle answered without canceling.
+- `PaddleTransactionStatus` keeps only the statuses the code acts on (`draft`, `ready`, `paid`, `completed`, `canceled`). `billed` and `past_due` read as unknown, which is not finished, as before.
+- The README documents the residual risk of the unpinned checkout host, and the assumptions to verify in the sandbox that this release adds.
+
 ## [1.0.2] - 2026-11-12
 
 ### Changed

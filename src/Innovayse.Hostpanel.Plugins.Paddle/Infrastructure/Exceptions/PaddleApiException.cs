@@ -1,10 +1,10 @@
-using Innovayse.Hostpanel.Plugins.Paddle.Domain.Enums;
+using Innovayse.Hostpanel.Plugins.Paddle.Infrastructure.Exceptions.Enums;
 
 namespace Innovayse.Hostpanel.Plugins.Paddle.Infrastructure.Exceptions;
 
 /// <summary>
-/// A call to Paddle failed: Paddle refused it, answered with something unreadable, did not answer, or the refund it made
-/// did not happen. The message names the operation, the kind of failure, the HTTP status, Paddle's error code and its
+/// A call to Paddle failed: Paddle refused it, answered with something unreadable, did not answer, or the refund or the
+/// cancel it made did not happen. The message names the operation, the kind of failure, the HTTP status, Paddle's error code and its
 /// request id, and nothing else: no response body, no credential and no payer data.
 /// </summary>
 internal sealed class PaddleApiException : Exception
@@ -59,6 +59,7 @@ internal sealed class PaddleApiException : Exception
             PaddleFailureKind.UnreadableAnswer => "unreadable answer",
             PaddleFailureKind.IncompleteRefundList => "the refund list is incomplete",
             PaddleFailureKind.RefundNotDone => "the refund was not made",
+            PaddleFailureKind.NotCanceled => "the transaction was not canceled",
             _ => "unknown failure",
         };
         var code = string.IsNullOrEmpty(errorCode) ? string.Empty : $" {errorCode}";

@@ -1,3 +1,5 @@
+using Innovayse.Hostpanel.Plugins.Paddle.Domain.Enums;
+
 namespace Innovayse.Hostpanel.Plugins.Paddle.Domain;
 
 /// <summary>A transaction as the plugin understands it, free of any wire format.</summary>
@@ -13,4 +15,8 @@ internal sealed record PaddleTransaction(
     string? CurrencyCode,
     string? Total,
     string? CheckoutUrl,
-    string? LineItemId);
+    string? LineItemId)
+{
+    /// <summary>Gets <see cref="Status"/> read as one of the statuses this plugin acts on; <see cref="PaddleTransactionStatus.Unknown"/> for any other word.</summary>
+    public PaddleTransactionStatus StatusKind => PaddleWire.Parse(Status, PaddleTransactionStatus.Unknown);
+}

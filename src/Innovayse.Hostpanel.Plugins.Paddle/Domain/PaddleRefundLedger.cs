@@ -9,23 +9,18 @@ namespace Innovayse.Hostpanel.Plugins.Paddle.Domain;
 /// </summary>
 internal static class PaddleRefundLedger
 {
-    /// <summary>The reason of a refund that has no refund id; Paddle requires a reason and may show it to the payer.</summary>
+    /// <summary>The start of the reason of every refund; Paddle requires a reason and the create-adjustment page does not say whether the payer sees it, so the text is neutral and the refund id is an opaque reference.</summary>
     private const string Reason = "Refund issued by the merchant";
 
     /// <summary>The text that follows <see cref="Reason"/> before the refund id.</summary>
     private const string ReferenceLead = ", reference ";
 
     /// <summary>Writes the reason of a refund.</summary>
-    /// <param name="refundId">The host's stable refund id, or <see langword="null"/> for a refund that cannot be retried.</param>
-    /// <returns>The reason text, naming the refund id when there is one.</returns>
-    /// <exception cref="ArgumentException"><paramref name="refundId"/> is empty or white space; only <see langword="null"/> means no refund id.</exception>
-    public static string ReasonFor(string? refundId)
+    /// <param name="refundId">The host's stable refund id.</param>
+    /// <returns>The reason text, naming the refund id.</returns>
+    /// <exception cref="ArgumentException"><paramref name="refundId"/> is null, empty or white space.</exception>
+    public static string ReasonFor(string refundId)
     {
-        if (refundId is null)
-        {
-            return Reason;
-        }
-
         ArgumentException.ThrowIfNullOrWhiteSpace(refundId);
         return Reason + ReferenceLead + refundId;
     }

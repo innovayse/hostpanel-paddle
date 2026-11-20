@@ -18,6 +18,15 @@ internal static class PaddleEndpoints
     /// <summary>The collection of adjustments: create a refund with a POST.</summary>
     public const string Adjustments = "/adjustments";
 
+    /// <summary>The collection of customers: create one with a POST, or list the ones of an e-mail address.</summary>
+    public const string Customers = "/customers";
+
+    /// <summary>The list of event types, a cheap authenticated read that needs no id.</summary>
+    public const string EventTypes = "/event-types";
+
+    /// <summary>The query key that narrows a list of customers to an e-mail address.</summary>
+    private const string EmailKey = "email";
+
     /// <summary>The query key that narrows a list of adjustments to one transaction.</summary>
     private const string TransactionIdKey = "transaction_id";
 
@@ -56,6 +65,14 @@ internal static class PaddleEndpoints
     public static string Transaction(string transactionId)
     {
         return $"{Transactions}/{Uri.EscapeDataString(transactionId)}";
+    }
+
+    /// <summary>Gets the path and query that list the active customers of one e-mail address.</summary>
+    /// <param name="email">The e-mail address; escaped so it can never change the query.</param>
+    /// <returns>The path with its query.</returns>
+    public static string CustomersOf(string email)
+    {
+        return $"{Customers}?{EmailKey}={Uri.EscapeDataString(email)}";
     }
 
     /// <summary>Gets the path and query that list the refund adjustments of a transaction, oldest first, on one page.</summary>

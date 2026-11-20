@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Xml.Linq;
 using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Lifecycle;
 using Hostpanel.Sdk.Plugins.Manifest;
 using Hostpanel.Sdk.Plugins.Payment;
 using Innovayse.Hostpanel.Plugins.Paddle.Application;
@@ -60,11 +61,22 @@ public sealed class PluginManifestTests
         Assert.Empty(manifest.ExternalOrigins);
     }
 
-    /// <summary>The gateway does not claim the cancel capability: an unpaid transaction needs no call and lapses on Paddle's side.</summary>
+    /// <summary>The gateway can cancel an unpaid transaction and reports the status behind Test Connection; the host finds both by the interface, so neither needs a manifest capability.</summary>
     [Fact]
-    public void Gateway_IsNotAPaymentCancelPlugin()
+    public void Gateway_IsACancelAndStatusPlugin()
     {
-        Assert.False(typeof(IPaymentCancelPlugin).IsAssignableFrom(typeof(PaddlePaymentGateway)));
+        Assert.True(typeof(IPaymentCancelPlugin).IsAssignableFrom(typeof(PaddlePaymentGateway)));
+        Assert.True(typeof(IPluginStatus).IsAssignableFrom(typeof(PaddlePaymentGateway)));
+    }
+
+    /// <summary>The gateway has one public constructor, the factory one the activator calls, and the one that takes a clock stays internal.</summary>
+    [Fact]
+    public void Gateway_ExposesOnlyTheFactoryConstructorToTheActivator()
+    {
+        var constructor = Assert.Single(typeof(PaddlePaymentGateway).GetConstructors());
+
+        Assert.DoesNotContain(constructor.GetParameters(), parameter => parameter.ParameterType == typeof(TimeProvider));
+        Assert.Contains(constructor.GetParameters(), parameter => parameter.ParameterType == typeof(IHttpClientFactory));
     }
 
     /// <summary>The plugin compiles against the SDK major the host requires.</summary>

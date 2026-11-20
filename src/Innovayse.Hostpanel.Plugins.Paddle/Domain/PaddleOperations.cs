@@ -14,4 +14,16 @@ internal static class PaddleOperations
 
     /// <summary>Creating a refund adjustment.</summary>
     public const string CreateRefund = "create refund";
+
+    /// <summary>Looking for the customer of an e-mail address.</summary>
+    public const string FindCustomer = "find customer";
+
+    /// <summary>Creating a customer.</summary>
+    public const string CreateCustomer = "create customer";
+
+    /// <summary>Canceling a transaction that is not paid.</summary>
+    public const string CancelTransaction = "cancel transaction";
+
+    /// <summary>The cheap authenticated read behind the Test Connection button.</summary>
+    public const string CheckConnection = "check connection";
 }
