@@ -1,8 +1,8 @@
 using System.Net;
 using System.Text.Json;
 using Hostpanel.Sdk.Plugins.Payment;
-using Innovayse.Hostpanel.Plugins.Paddle.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.Paddle.Infrastructure.Exceptions;
+using Innovayse.Hostpanel.Plugins.Paddle.Infrastructure.Exceptions.Enums;
 using Innovayse.Hostpanel.Plugins.Paddle.Tests.Support;
 using Microsoft.Extensions.Logging;
 
@@ -127,18 +127,17 @@ public sealed class PaddleRefundTests
         Assert.Empty(harness.Handler.Requests);
     }
 
-    /// <summary>The overload without a refund id creates a refund and never lists the existing ones.</summary>
+    /// <summary>The overload without a refund id is not supported, because a retry of it would refund twice; nothing is sent to Paddle.</summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
-    public async Task RefundAsync_WithoutARefundIdJustCreatesTheRefund()
+    public async Task RefundAsync_TheOverloadWithoutARefundId_IsNotSupported()
     {
         var harness = HarnessWithTransaction();
-        harness.Handler.Reply(HttpMethod.Post, AdjustmentsPath, HttpStatusCode.Created, PaddleSamples.Adjustment());
 
-        var reference = await harness.Gateway.RefundAsync(PaddleSamples.TransactionId, 400, CancellationToken.None);
+        await Assert.ThrowsAsync<NotSupportedException>(
+            () => harness.Gateway.RefundAsync(PaddleSamples.TransactionId, 400, CancellationToken.None));
 
-        Assert.Equal(PaddleSamples.AdjustmentId, reference);
-        Assert.Equal(0, harness.Handler.Count(HttpMethod.Get, AdjustmentsPath));
+        Assert.Empty(harness.Handler.Requests);
     }
 
     /// <summary>A retry of a refund whose adjustment Paddle already holds answers that adjustment and creates nothing.</summary>

@@ -29,6 +29,9 @@ account, so pick one your account may sell.
 |---|---|---|
 | Start a payment | `POST /transactions` | One item with a non-catalog price and product (created inline for this transaction), quantity one, automatic collection, tax inclusive, in the configured currency. The amount is the invoice amount in minor units, written as Paddle's text of the currency's lowest denomination. The payer is sent to `checkout.url`, which Paddle builds from the default payment link of your account. The address must be `https`, carry no credentials and carry `_ptxn=<transaction id>` for the transaction just created, or the payment is refused with an error saying the checkout address does not open the transaction. The host name is not pinned to a Paddle domain: see "Checkout address" below. |
 | Read the status | `GET /transactions/{id}` | A paid or completed transaction that passes the checks in "Settlement" is `Paid`, with the transaction id, the total and the currency for the host to compare with the invoice. `canceled` is declined. Every other status, known or not, is pending, so an unknown status never counts as paid. A transaction id Paddle does not know (404) is declined; an outage is raised so the host asks again. |
+| Payer | `GET /customers?email=`, then `POST /customers` | When the host knows the payer's e-mail address, the active Paddle customer of that address is reused, or created when there is none, and the transaction is made for that `customer_id`: the payer does not retype the address, and Paddle keeps one customer for the payer. Without an address the payment is anonymous. The address is sent to Paddle only and is never logged or put in an error. |
+| Cancel an unpaid payment | `GET /transactions/{id}`, then `PATCH /transactions/{id}` | A `draft` or `ready` transaction is set to `canceled`. One that is already canceled answers `AlreadyCancelled` with no second call. A paid, completed or any other status answers `NotCancellable`: only a refund moves paid money back. |
+| Test Connection | `GET /event-types` | A cheap authenticated read. A missing key, a key of the other environment, a refused key (401 or 403) and an outage are reported as unavailable, with no key and no Paddle text. |
 | Refund | `GET /transactions/{id}`, `GET /adjustments`, then `POST /adjustments` | A partial refund adjustment (`action: refund`) on the transaction's line item for the exact amount. `pending_approval` and `approved` are accepted; `rejected`, `reversed` and unknown statuses are raised, never reported as done. |
 
 Amounts: Paddle takes an amount as a string of the currency's lowest denomination, the same unit as the host's minor units,
@@ -56,6 +59,12 @@ answer to an authenticated call, never from the payer or the host. The manifest 
 external origins, because the plugin has no page, so a custom payment link domain needs nothing added there. Set the default
 payment link in the Paddle dashboard to the domain you want.
 
+Residual risk: the host name is not pinned, so the check proves that the address is `https`, has no credentials and opens
+the transaction just created, but not that the page is on a domain you own. Anyone who can change the default payment link
+of your Paddle account, or who can change what Paddle answers to an authenticated call, can point the payer to another
+page. Keep access to the Paddle account and to the API key tight, and review the default payment link after any change of
+account access.
+
 ## Set up in Paddle
 
 1. Under Checkout, Checkout settings, set a **default payment link** (a Paddle-hosted checkout or a page on your own
@@ -78,9 +87,20 @@ is written into the adjustment's reason (`Refund issued by the merchant, referen
 the refund adjustments of the transaction and answers the standing one (waiting for approval or approved) whose reason names
 the same refund id, exactly, instead of creating another. No other adjustment is taken for it, so a refund made by hand in
 the Paddle dashboard is never mistaken for the host's.
-If Paddle holds more refunds than one page of 200, the plugin fails closed rather than guess. The overload without a refund id cannot tell a retry from a new refund and always creates one.
+If Paddle holds more refunds than one page of 200, the plugin fails closed rather than guess. The overload without a refund id cannot tell a retry from a new refund, so it throws `NotSupported`; the host calls the one that carries the refund id.
 
-The plugin does not implement `IPaymentCancelPlugin`: an unpaid transaction needs no call and lapses on Paddle's side.
+A refund that Paddle holds as `pending_approval` is reported to the host as made, as before. The host has no way to be told later that Paddle rejected it, so check the pending refunds in the Paddle dashboard.
+
+Cancelling (`IPaymentCancelPlugin`) is allowed only for a transaction that is still `draft` or `ready`; see the table above.
+
+## Not built yet
+
+These need a change of the plugin SDK or a decision of the owner, so they are not in this plugin: notifications and a
+reversal state after a payment is paid, a return to the invoice after payment (Paddle has no per-transaction success
+address, so the payer comes back through the static redirect set in Paddle), a customer portal and saved payment methods
+(they need client pages), business details for reverse charge, multi-currency (the payment instruction carries no
+invoice currency), and the tax preview (Paddle already takes the tax out of the tax-inclusive amount, so a second tax
+calculation in the host would count it twice).
 
 ## Install
 
@@ -158,8 +178,18 @@ Confirm it with a sandbox account before going live:
 - A refund of a transaction that is `paid` but not yet `completed` may be refused by Paddle until it completes; the plugin
   raises Paddle's refusal and the host retries.
 - Listing adjustments with `transaction_id`, `action=refund` and `order_by=id[ASC]` returns the oldest first.
-- The reason written on a refund adjustment, which carries the host refund id, may be shown to the payer by Paddle, and Paddle
-  accepts a reason of that length.
+- The reason written on a refund adjustment, which carries the host refund id, may be shown to the payer by Paddle (the
+  create-adjustment page says only that it is kept for record keeping, and an adjustment takes no `custom_data` to hold the id
+  elsewhere), and Paddle accepts a reason of that length. The id is an opaque reference, so showing it costs nothing.
+- Listing customers with `email=` returns only active customers and matches the address exactly, so an address that differs
+  in case from the stored one may not be found, and then a customer create is refused by Paddle as a duplicate. An archived
+  customer of the same address has the same effect. The plugin raises that refusal and the payment is not started.
+- Canceling a `ready` or `draft` transaction with `PATCH /transactions/{id}` and the body `{"status":"canceled"}` is accepted
+  for an automatically collected transaction, and the answer shows `canceled`.
+- `GET /event-types` is allowed for an API key with the permissions this plugin needs; a key limited so that it cannot read
+  it would show Test Connection as refused even though payments work.
+- The adjustment status words the plugin reads (`pending_approval`, `approved`, `rejected`, `reversed`) are the ones Paddle
+  uses, and `website-hosting` is a tax category your account has approved.
 - The success redirect of the checkout brings the payer back to the panel; the plugin does not send a return address.
 - The currencies in the `currency` setting are all accepted for checkout by your account and take amounts in the minor unit.
 

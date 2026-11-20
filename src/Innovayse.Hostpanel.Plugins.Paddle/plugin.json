@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "paddle",
   "name": "Paddle",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "author": "Innovayse",
   "description": "Card and wallet payments through Paddle Billing as merchant of record, with refunds.",
   "type": "Payment",

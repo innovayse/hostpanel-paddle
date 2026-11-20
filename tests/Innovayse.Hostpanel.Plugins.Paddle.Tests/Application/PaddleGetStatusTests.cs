@@ -2,6 +2,7 @@ using System.Net;
 using Hostpanel.Sdk.Plugins.Enums;
 using Innovayse.Hostpanel.Plugins.Paddle.Infrastructure.Configuration;
 using Innovayse.Hostpanel.Plugins.Paddle.Infrastructure.Exceptions;
+using Innovayse.Hostpanel.Plugins.Paddle.Infrastructure.Exceptions.Enums;
 using Innovayse.Hostpanel.Plugins.Paddle.Tests.Support;
 using Microsoft.Extensions.Logging;
 
@@ -137,5 +138,22 @@ public sealed class PaddleGetStatusTests
         var ex = await Assert.ThrowsAsync<PaddleApiException>(() => harness.Gateway.GetStatusAsync(PaddleSamples.TransactionId, CancellationToken.None));
 
         Assert.Equal(500, ex.HttpStatus);
+    }
+
+    /// <summary>A call that is not answered in time is raised as a transport failure by the clock the gateway was given, without a real wait, so the host asks again.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task GetStatusAsync_ASilentPaddle_IsRaisedAsATimeoutByTheInjectedClock()
+    {
+        var harness = new GatewayHarness();
+        harness.Handler.Stall(HttpMethod.Get, PaddleSamples.TransactionPath);
+
+        var call = harness.Gateway.GetStatusAsync(PaddleSamples.TransactionId, CancellationToken.None);
+        harness.Time.Advance(TimeSpan.FromSeconds(29));
+        Assert.False(call.IsCompleted);
+        harness.Time.Advance(TimeSpan.FromSeconds(1));
+        var ex = await Assert.ThrowsAsync<PaddleApiException>(() => call);
+
+        Assert.Equal(PaddleFailureKind.Transport, ex.Kind);
     }
 }

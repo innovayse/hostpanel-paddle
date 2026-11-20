@@ -10,6 +10,7 @@ using Innovayse.Hostpanel.Plugins.Paddle.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.Paddle.Infrastructure.Configuration;
 using Innovayse.Hostpanel.Plugins.Paddle.Infrastructure.Dtos;
 using Innovayse.Hostpanel.Plugins.Paddle.Infrastructure.Exceptions;
+using Innovayse.Hostpanel.Plugins.Paddle.Infrastructure.Exceptions.Enums;
 using Microsoft.Extensions.Logging;
 
 namespace Innovayse.Hostpanel.Plugins.Paddle.Infrastructure;
@@ -69,11 +70,51 @@ internal sealed class PaddleApiClient : IPaddleApi
     /// <inheritdoc/>
     /// <exception cref="PaddleApiException">Paddle refused the call or could not be reached.</exception>
     public async Task<PaddleTransaction> CreateTransactionAsync(
-        PaymentInstruction instruction, PaddleCurrency currency, PaddleTaxCategory taxCategory, CancellationToken ct)
+        PaymentInstruction instruction, PaddleCurrency currency, PaddleTaxCategory taxCategory, string? customerId, CancellationToken ct)
     {
-        var body = PaddleRequests.CreateTransaction(instruction, currency, taxCategory);
+        var body = PaddleRequests.CreateTransaction(instruction, currency, taxCategory, customerId);
         var text = await SendAsync(HttpMethod.Post, PaddleEndpoints.Transactions, PaddleOperations.CreateTransaction, body, ct);
         return Read<PaddleTransactionWire>(text, PaddleOperations.CreateTransaction).ToDomain();
+    }
+
+    /// <inheritdoc/>
+    /// <exception cref="PaddleApiException">Paddle refused the call or could not be reached, or holds more customers for the address than one page.</exception>
+    public async Task<string?> FindCustomerIdAsync(string email, CancellationToken ct)
+    {
+        var text = await SendAsync(HttpMethod.Get, PaddleEndpoints.CustomersOf(email), PaddleOperations.FindCustomer, null, ct);
+        var page = ReadEnvelope<IReadOnlyList<PaddleCustomerWire>>(text, PaddleOperations.FindCustomer);
+        return page.Data?.Select(c => c.Id).FirstOrDefault(id => !string.IsNullOrEmpty(id));
+    }
+
+    /// <inheritdoc/>
+    /// <exception cref="PaddleApiException">Paddle refused the call or could not be reached, or answered no customer id.</exception>
+    public async Task<string> CreateCustomerAsync(string email, CancellationToken ct)
+    {
+        var text = await SendAsync(HttpMethod.Post, PaddleEndpoints.Customers, PaddleOperations.CreateCustomer, PaddleRequests.CreateCustomer(email), ct);
+        var id = Read<PaddleCustomerWire>(text, PaddleOperations.CreateCustomer).Id;
+        return string.IsNullOrEmpty(id)
+            ? throw new PaddleApiException(PaddleOperations.CreateCustomer, PaddleFailureKind.UnreadableAnswer)
+            : id;
+    }
+
+    /// <inheritdoc/>
+    /// <exception cref="PaddleApiException">Paddle refused the call or could not be reached, or its answer does not show the transaction as canceled.</exception>
+    public async Task CancelTransactionAsync(string transactionId, CancellationToken ct)
+    {
+        var text = await SendAsync(
+            HttpMethod.Patch, PaddleEndpoints.Transaction(transactionId), PaddleOperations.CancelTransaction, PaddleRequests.CancelTransaction(), ct);
+        var transaction = Read<PaddleTransactionWire>(text, PaddleOperations.CancelTransaction).ToDomain();
+        if (transaction.StatusKind != PaddleTransactionStatus.Canceled)
+        {
+            throw new PaddleApiException(PaddleOperations.CancelTransaction, PaddleFailureKind.NotCanceled);
+        }
+    }
+
+    /// <inheritdoc/>
+    /// <exception cref="PaddleApiException">Paddle refused the call or could not be reached.</exception>
+    public async Task CheckConnectionAsync(CancellationToken ct)
+    {
+        await SendAsync(HttpMethod.Get, PaddleEndpoints.EventTypes, PaddleOperations.CheckConnection, null, ct);
     }
 
     /// <inheritdoc/>

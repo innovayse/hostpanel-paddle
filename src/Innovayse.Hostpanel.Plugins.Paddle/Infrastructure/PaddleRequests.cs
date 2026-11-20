@@ -23,6 +23,9 @@ internal static class PaddleRequests
     /// <summary>The adjustment type that covers part of a transaction or of one of its items.</summary>
     private const string PartialType = "partial";
 
+    /// <summary>The status word that cancels a transaction.</summary>
+    private const string CanceledStatus = "canceled";
+
     /// <summary>The prefix of the name given to the product Paddle creates for an invoice.</summary>
     private const string InvoiceNamePrefix = "Invoice ";
 
@@ -39,8 +42,10 @@ internal static class PaddleRequests
     /// <param name="instruction">The host's payment instruction.</param>
     /// <param name="currency">The currency of the amount.</param>
     /// <param name="taxCategory">The tax category of the product.</param>
+    /// <param name="customerId">The Paddle customer the transaction belongs to, or <see langword="null"/> for an anonymous payer who gives the e-mail address on the checkout.</param>
     /// <returns>The JSON body.</returns>
-    public static string CreateTransaction(PaymentInstruction instruction, PaddleCurrency currency, PaddleTaxCategory taxCategory)
+    public static string CreateTransaction(
+        PaymentInstruction instruction, PaddleCurrency currency, PaddleTaxCategory taxCategory, string? customerId)
     {
         var name = Truncate(InvoiceNamePrefix + instruction.OrderNumber, MaxNameLength);
         var description = string.IsNullOrWhiteSpace(instruction.Description)
@@ -74,7 +79,27 @@ internal static class PaddleRequests
             ["collection_mode"] = AutomaticCollection,
             ["custom_data"] = new JsonObject { ["order_number"] = instruction.OrderNumber },
         };
+        if (customerId is not null)
+        {
+            body["customer_id"] = customerId;
+        }
+
         return body.ToJsonString();
+    }
+
+    /// <summary>Builds the create-customer body. The e-mail address is personal data: it goes to Paddle only and is never logged.</summary>
+    /// <param name="email">The payer's e-mail address.</param>
+    /// <returns>The JSON body.</returns>
+    public static string CreateCustomer(string email)
+    {
+        return new JsonObject { ["email"] = email }.ToJsonString();
+    }
+
+    /// <summary>Builds the body that cancels a transaction; Paddle takes nothing else with it.</summary>
+    /// <returns>The JSON body.</returns>
+    public static string CancelTransaction()
+    {
+        return new JsonObject { ["status"] = CanceledStatus }.ToJsonString();
     }
 
     /// <summary>Builds the body of a partial refund of one line item.</summary>

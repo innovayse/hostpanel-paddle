@@ -19,7 +19,7 @@ internal static class PaddleTransactionStatusMapper
     /// <returns>The status for the host, and whether a paid answer was kept pending.</returns>
     public static PaddleStatusReading Map(PaddleTransaction transaction, string requestedId, PaddleCurrency currency)
     {
-        switch (PaddleWire.Parse(transaction.Status, PaddleTransactionStatus.Unknown))
+        switch (transaction.StatusKind)
         {
             case PaddleTransactionStatus.Paid:
             case PaddleTransactionStatus.Completed:
@@ -30,8 +30,8 @@ internal static class PaddleTransactionStatusMapper
             case PaddleTransactionStatus.Canceled:
                 return new PaddleStatusReading(Status(GatewayPaymentState.Declined, transaction.Status));
             default:
-                // Draft, ready, billed, past due and every status Paddle adds later: not finished, so the host keeps waiting
-                // and credits nothing.
+                // Draft, ready and every other status, known or added later: not finished, so the host keeps waiting and
+                // credits nothing.
                 return new PaddleStatusReading(Status(GatewayPaymentState.Pending, transaction.Status));
         }
     }
@@ -49,8 +49,7 @@ internal static class PaddleTransactionStatusMapper
     /// <returns><see langword="true"/> for a paid or completed status.</returns>
     public static bool IsPaidStatus(PaddleTransaction transaction)
     {
-        return PaddleWire.Parse(transaction.Status, PaddleTransactionStatus.Unknown)
-            is PaddleTransactionStatus.Paid or PaddleTransactionStatus.Completed;
+        return transaction.StatusKind is PaddleTransactionStatus.Paid or PaddleTransactionStatus.Completed;
     }
 
     /// <summary>

@@ -48,6 +48,21 @@ internal sealed class FakeHttpMessageHandler : HttpMessageHandler
         queue.Enqueue(new FakeReply(HttpStatusCode.InternalServerError, string.Empty, failure));
     }
 
+    /// <summary>Sets up a route that never answers, as a silent server does; the request ends only when it is canceled.</summary>
+    /// <param name="method">The HTTP method of the route.</param>
+    /// <param name="path">The absolute path of the route, without the query.</param>
+    public void Stall(HttpMethod method, string path)
+    {
+        var key = $"{method} {path}";
+        if (!_routes.TryGetValue(key, out var queue))
+        {
+            queue = new Queue<FakeReply>();
+            _routes[key] = queue;
+        }
+
+        queue.Enqueue(new FakeReply(HttpStatusCode.OK, string.Empty, Stalls: true));
+    }
+
     /// <summary>Counts the requests received on a route.</summary>
     /// <param name="method">The HTTP method of the route.</param>
     /// <param name="path">The absolute path of the route.</param>
@@ -69,7 +84,7 @@ internal sealed class FakeHttpMessageHandler : HttpMessageHandler
         var headers = request.Headers.Concat(request.Content?.Headers ?? Enumerable.Empty<KeyValuePair<string, IEnumerable<string>>>())
             .ToDictionary(h => h.Key, h => string.Join(",", h.Value), StringComparer.OrdinalIgnoreCase);
         var body = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken);
-        Requests.Add(new RecordedRequest(request.Method, uri.Host, uri.AbsolutePath, headers, body));
+        Requests.Add(new RecordedRequest(request.Method, uri.Host, uri.AbsolutePath, headers, body, uri.Query));
 
         var key = $"{request.Method} {uri.AbsolutePath}";
         if (!_routes.TryGetValue(key, out var queue))
@@ -81,6 +96,11 @@ internal sealed class FakeHttpMessageHandler : HttpMessageHandler
         if (reply.Throws is not null)
         {
             throw reply.Throws;
+        }
+
+        if (reply.Stalls)
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
         }
 
         return new HttpResponseMessage(reply.Status)

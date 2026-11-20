@@ -1,6 +1,7 @@
 using Innovayse.Hostpanel.Plugins.Paddle.Application;
 using Innovayse.Hostpanel.Plugins.Paddle.Infrastructure.Configuration;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Innovayse.Hostpanel.Plugins.Paddle.Tests.Support;
 
@@ -26,8 +27,11 @@ internal sealed class GatewayHarness
         }
 
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
-        Gateway = new PaddlePaymentGateway(configuration, Logger, new HttpClient(Handler));
+        Gateway = new PaddlePaymentGateway(configuration, Logger, new HttpClient(Handler), Time);
     }
+
+    /// <summary>Gets the clock the request timeouts of the gateway run on; a test moves it to pass a timeout without waiting.</summary>
+    public FakeTimeProvider Time { get; } = new(new DateTimeOffset(2026, 11, 20, 10, 0, 0, TimeSpan.Zero));
 
     /// <summary>Gets the fake Paddle the gateway talks to.</summary>
     public FakeHttpMessageHandler Handler { get; } = new();

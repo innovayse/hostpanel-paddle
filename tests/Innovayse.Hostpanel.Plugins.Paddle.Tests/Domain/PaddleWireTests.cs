@@ -3,7 +3,7 @@ using Innovayse.Hostpanel.Plugins.Paddle.Domain.Enums;
 
 namespace Innovayse.Hostpanel.Plugins.Paddle.Tests.Domain;
 
-/// <summary>Reading Paddle's words into enums, and writing the tax categories back.</summary>
+/// <summary>Reading Paddle's words into enums.</summary>
 public sealed class PaddleWireTests
 {
     /// <summary>Lower-case words with underscores or hyphens map to the PascalCase members.</summary>
@@ -11,7 +11,8 @@ public sealed class PaddleWireTests
     /// <param name="expectedName">The name of the member it names; a name, because the enum is internal and a public test cannot take it as a parameter.</param>
     [Theory]
     [InlineData("ready", nameof(PaddleTransactionStatus.Ready))]
-    [InlineData("past_due", nameof(PaddleTransactionStatus.PastDue))]
+    [InlineData("draft", nameof(PaddleTransactionStatus.Draft))]
+    [InlineData("canceled", nameof(PaddleTransactionStatus.Canceled))]
     [InlineData("COMPLETED", nameof(PaddleTransactionStatus.Completed))]
     public void Parse_MapsAStatusWord(string raw, string expectedName)
     {
@@ -24,6 +25,8 @@ public sealed class PaddleWireTests
     [InlineData(null)]
     [InlineData("")]
     [InlineData("something_new")]
+    [InlineData("billed")]
+    [InlineData("past_due")]
     [InlineData("2")]
     [InlineData("_")]
     [InlineData("billed,ready")]
@@ -40,22 +43,5 @@ public sealed class PaddleWireTests
     {
         Assert.Equal(PaddleAdjustmentStatus.PendingApproval, PaddleWire.Parse("pending_approval", PaddleAdjustmentStatus.Unknown));
         Assert.Equal(PaddleTaxCategory.DigitalGoods, PaddleWire.Parse("digital-goods", PaddleTaxCategory.Unknown));
-    }
-
-    /// <summary>Every known tax category is written back as the word it was read from.</summary>
-    [Fact]
-    public void ToWire_RoundTripsEveryKnownTaxCategory()
-    {
-        foreach (var category in Enum.GetValues<PaddleTaxCategory>().Where(c => c != PaddleTaxCategory.Unknown))
-        {
-            Assert.Equal(category, PaddleWire.Parse(PaddleTaxCategories.ToWire(category), PaddleTaxCategory.Unknown));
-        }
-    }
-
-    /// <summary>An unknown tax category cannot be written.</summary>
-    [Fact]
-    public void ToWire_RefusesTheUnknownCategory()
-    {
-        Assert.Throws<ArgumentOutOfRangeException>(() => PaddleTaxCategories.ToWire(PaddleTaxCategory.Unknown));
     }
 }

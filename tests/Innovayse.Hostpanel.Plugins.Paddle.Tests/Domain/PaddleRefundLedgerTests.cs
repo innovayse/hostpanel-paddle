@@ -18,21 +18,15 @@ public sealed class PaddleRefundLedgerTests
         Assert.EndsWith(RefundId, Reason, StringComparison.Ordinal);
     }
 
-    /// <summary>A refund without a refund id (null) gets a reason that names none.</summary>
-    [Fact]
-    public void ReasonFor_WithoutARefundId_NamesNone()
-    {
-        Assert.DoesNotContain("reference", PaddleRefundLedger.ReasonFor(null), StringComparison.Ordinal);
-    }
-
-    /// <summary>An empty or white space refund id is refused, because only null means there is no refund id.</summary>
+    /// <summary>A missing, empty or white space refund id is refused, because the refund id is what makes a retry safe.</summary>
     /// <param name="refundId">The refund id.</param>
     [Theory]
+    [InlineData(null)]
     [InlineData("")]
     [InlineData(" ")]
-    public void ReasonFor_WithAnEmptyRefundId_IsRefused(string refundId)
+    public void ReasonFor_WithoutARefundId_IsRefused(string? refundId)
     {
-        Assert.Throws<ArgumentException>(() => PaddleRefundLedger.ReasonFor(refundId));
+        Assert.ThrowsAny<ArgumentException>(() => PaddleRefundLedger.ReasonFor(refundId!));
     }
 
     /// <summary>With no refund on record nothing is earlier.</summary>

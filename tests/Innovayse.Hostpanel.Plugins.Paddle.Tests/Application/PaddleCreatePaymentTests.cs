@@ -123,6 +123,79 @@ public sealed class PaddleCreatePaymentTests
         Assert.Contains("checkout address does not open the transaction", ex.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>With no e-mail address from the host the payer stays anonymous: no customer is looked up or created and the transaction names none.</summary>
+    /// <param name="email">A missing or blank address.</param>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task CreatePaymentAsync_WithoutAPayerEmail_StaysAnonymous(string? email)
+    {
+        var harness = new GatewayHarness();
+        harness.Handler.Reply(HttpMethod.Post, "/transactions", HttpStatusCode.Created, PaddleSamples.Created());
+
+        await harness.Gateway.CreatePaymentAsync(Instruction with { PayerEmail = email }, CancellationToken.None);
+
+        var sent = harness.Handler.Requests.Single();
+        using var body = JsonDocument.Parse(sent.Body);
+        Assert.False(body.RootElement.TryGetProperty("customer_id", out _));
+    }
+
+    /// <summary>A payer Paddle already knows by e-mail address is reused: the customer is found, none is created, and the transaction names it.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task CreatePaymentAsync_WithAKnownPayer_ReusesTheCustomer()
+    {
+        var harness = new GatewayHarness();
+        harness.Handler.Reply(HttpMethod.Get, "/customers", HttpStatusCode.OK, PaddleSamples.CustomerList(PaddleSamples.CustomerId));
+        harness.Handler.Reply(HttpMethod.Post, "/transactions", HttpStatusCode.Created, PaddleSamples.Created());
+
+        await harness.Gateway.CreatePaymentAsync(Instruction with { PayerEmail = " payer@example.com " }, CancellationToken.None);
+
+        var lookup = harness.Handler.Requests.Single(r => r.Method == HttpMethod.Get);
+        Assert.Equal("?email=payer%40example.com", lookup.Query);
+        Assert.Equal(0, harness.Handler.Count(HttpMethod.Post, "/customers"));
+        using var body = JsonDocument.Parse(harness.Handler.Requests.Single(r => r.Path == "/transactions").Body);
+        Assert.Equal(PaddleSamples.CustomerId, body.RootElement.GetProperty("customer_id").GetString());
+    }
+
+    /// <summary>A payer Paddle does not know is created once with the e-mail address, and the transaction names the new customer.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task CreatePaymentAsync_WithANewPayer_CreatesTheCustomer()
+    {
+        var harness = new GatewayHarness();
+        harness.Handler.Reply(HttpMethod.Get, "/customers", HttpStatusCode.OK, PaddleSamples.CustomerList());
+        harness.Handler.Reply(HttpMethod.Post, "/customers", HttpStatusCode.Created, PaddleSamples.CustomerCreated());
+        harness.Handler.Reply(HttpMethod.Post, "/transactions", HttpStatusCode.Created, PaddleSamples.Created());
+
+        await harness.Gateway.CreatePaymentAsync(Instruction with { PayerEmail = "payer@example.com" }, CancellationToken.None);
+
+        using var customer = JsonDocument.Parse(harness.Handler.Requests.Single(r => r.Method == HttpMethod.Post && r.Path == "/customers").Body);
+        Assert.Equal("payer@example.com", customer.RootElement.GetProperty("email").GetString());
+        using var body = JsonDocument.Parse(harness.Handler.Requests.Single(r => r.Path == "/transactions").Body);
+        Assert.Equal(PaddleSamples.CustomerId, body.RootElement.GetProperty("customer_id").GetString());
+    }
+
+    /// <summary>A customer Paddle refuses is raised without the address, the key or Paddle's detail, and no transaction is created.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task CreatePaymentAsync_WhenTheCustomerIsRefused_RaisesWithoutThePayerData()
+    {
+        var harness = new GatewayHarness();
+        harness.Handler.Reply(HttpMethod.Get, "/customers", HttpStatusCode.OK, PaddleSamples.CustomerList());
+        harness.Handler.Reply(HttpMethod.Post, "/customers", HttpStatusCode.BadRequest, PaddleSamples.Error("invalid_field"));
+
+        var ex = await Assert.ThrowsAsync<PaddleApiException>(
+            () => harness.Gateway.CreatePaymentAsync(Instruction with { PayerEmail = "payer@example.com" }, CancellationToken.None));
+
+        Assert.DoesNotContain("payer@example.com", ex.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain(GatewayHarness.ApiKey, ex.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("payer@example.com", string.Join(" ", harness.Logger.Entries.Select(e => e.Message)), StringComparison.Ordinal);
+        Assert.Equal(0, harness.Handler.Count(HttpMethod.Post, "/transactions"));
+    }
+
     /// <summary>A refusal by Paddle is raised with the code and request id only, and neither the key nor Paddle's detail leaks.</summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
