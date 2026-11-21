@@ -17,22 +17,30 @@ public sealed class PaddleEventReaderTests
         return new PaddleEventReader().Read(Encoding.UTF8.GetBytes(body));
     }
 
-    /// <summary>A transaction event names the transaction in <c>data.id</c>.</summary>
-    /// <param name="eventType">The event type text.</param>
-    /// <param name="expected">The event type it maps to.</param>
-    [Theory]
-    [InlineData("transaction.completed", PaddleEventType.TransactionCompleted)]
-    [InlineData("transaction.paid", PaddleEventType.TransactionPaid)]
-    [InlineData("transaction.payment_failed", PaddleEventType.TransactionPaymentFailed)]
-    [InlineData("transaction.canceled", PaddleEventType.TransactionCanceled)]
-    public void Read_TransactionEvent_NamesTheTransaction(string eventType, PaddleEventType expected)
+    /// <summary>
+    /// A transaction event names the transaction in <c>data.id</c>. The event type is internal to the plugin, so the
+    /// cases are a table here and not theory data, which would have to be public.
+    /// </summary>
+    [Fact]
+    public void Read_TransactionEvent_NamesTheTransaction()
     {
-        var read = Read(PaddleSamples.Notification(eventType, PaddleSamples.TransactionId));
+        (string EventType, PaddleEventType Expected)[] cases =
+        [
+            ("transaction.completed", PaddleEventType.TransactionCompleted),
+            ("transaction.paid", PaddleEventType.TransactionPaid),
+            ("transaction.payment_failed", PaddleEventType.TransactionPaymentFailed),
+            ("transaction.canceled", PaddleEventType.TransactionCanceled),
+        ];
 
-        Assert.NotNull(read);
-        Assert.Equal(expected, read.Type);
-        Assert.Equal(PaddleSamples.TransactionId, read.OrderId);
-        Assert.Null(read.AdjustmentStatus);
+        foreach (var (eventType, expected) in cases)
+        {
+            var read = Read(PaddleSamples.Notification(eventType, PaddleSamples.TransactionId));
+
+            Assert.NotNull(read);
+            Assert.Equal(expected, read.Type);
+            Assert.Equal(PaddleSamples.TransactionId, read.OrderId);
+            Assert.Null(read.AdjustmentStatus);
+        }
     }
 
     /// <summary>
