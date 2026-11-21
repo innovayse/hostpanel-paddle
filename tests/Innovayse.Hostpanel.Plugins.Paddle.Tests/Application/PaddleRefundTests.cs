@@ -127,15 +127,16 @@ public sealed class PaddleRefundTests
         Assert.Empty(harness.Handler.Requests);
     }
 
-    /// <summary>The overload without a refund id is not supported, because a retry of it would refund twice; nothing is sent to Paddle.</summary>
+    /// <summary>The overload without a refund id is not supported, because a retry of it would refund twice; nothing is sent to Paddle. The plugin does not implement it, so the contract's default body refuses it.</summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
     public async Task RefundAsync_TheOverloadWithoutARefundId_IsNotSupported()
     {
         var harness = HarnessWithTransaction();
+        IPaymentPlugin plugin = harness.Gateway;
 
         await Assert.ThrowsAsync<NotSupportedException>(
-            () => harness.Gateway.RefundAsync(PaddleSamples.TransactionId, 400, CancellationToken.None));
+            () => plugin.RefundAsync(PaddleSamples.TransactionId, 400, CancellationToken.None));
 
         Assert.Empty(harness.Handler.Requests);
     }
