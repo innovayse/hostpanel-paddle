@@ -143,20 +143,6 @@ public sealed class PaddlePaymentGateway : PaymentGatewayBase, IPaymentCancelPlu
 
     /// <inheritdoc/>
     /// <remarks>
-    /// Not supported: this overload carries no refund id, so it cannot tell a retry from a new refund and
-    /// would refund twice on a retry. The host calls <see cref="RefundAsync(RefundInstruction, CancellationToken)"/>
-    /// instead.
-    /// </remarks>
-    /// <exception cref="NotSupportedException">Always: a refund needs the host's refund id.</exception>
-    public Task<string> RefundAsync(string gatewayOrderId, long amountMinor, CancellationToken ct)
-    {
-        throw new NotSupportedException(
-            "Paddle refunds need the host's refund id so a retry is never refunded twice; "
-            + "use the overload that takes a RefundInstruction.");
-    }
-
-    /// <inheritdoc/>
-    /// <remarks>
     /// Paddle has no idempotency key for an adjustment. The host's <see cref="RefundInstruction.RefundId"/>
     /// is written into the adjustment's reason, and a retry finds its own adjustment by that id, exactly, and answers
     /// it instead of making a second one. No other adjustment is taken for it, so a refund made by hand in the Paddle
