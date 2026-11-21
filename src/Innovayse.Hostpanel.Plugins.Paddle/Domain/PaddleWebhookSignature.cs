@@ -121,15 +121,15 @@ internal static class PaddleWebhookSignature
     }
 
     /// <summary>Compares a hex signature of the header with the expected one in constant time.</summary>
-    /// <param name="signature">The hex text of the header.</param>
+    /// <param name="signature">The hex text of the header, in either letter case.</param>
     /// <param name="expected">The signature the plugin computed.</param>
     /// <returns><see langword="true"/> when the text is hex of the same bytes.</returns>
     private static bool Matches(string signature, byte[] expected)
     {
-        Span<byte> decoded = stackalloc byte[expected.Length];
-        return signature.Length == expected.Length * 2
-            && Convert.TryFromHexString(signature, decoded, out var written)
-            && written == expected.Length
-            && CryptographicOperations.FixedTimeEquals(decoded, expected);
+        // The hex text is encoded rather than the header decoded: the framework has no decoder that reports bad input
+        // without throwing, and text that is not the expected hex can never be equal to it.
+        var expectedHex = Encoding.UTF8.GetBytes(Convert.ToHexString(expected));
+        var actualHex = Encoding.UTF8.GetBytes(signature.ToUpperInvariant());
+        return CryptographicOperations.FixedTimeEquals(actualHex, expectedHex);
     }
 }
