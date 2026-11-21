@@ -14,4 +14,7 @@ internal static class PaddleConfigKeys
 
     /// <summary>The tax category of the product Paddle creates for an invoice.</summary>
     public const string TaxCategory = "tax_category";
+
+    /// <summary>The secret key of the Paddle notification destination, which signs every notification.</summary>
+    public const string WebhookSecret = "webhook_secret";
 }

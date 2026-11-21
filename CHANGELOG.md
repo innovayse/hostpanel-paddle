@@ -6,6 +6,18 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-11-21
+
+### Added
+
+- Paddle notifications. The plugin declares the `endpoints` capability and serves `POST /webhook` under `/api/plugins/paddle/callback/`. A delivery is accepted only when its `Paddle-Signature` header verifies against the new optional `webhook_secret` setting (the secret key of the Paddle notification destination): the HMAC-SHA256 of the timestamp, a colon and the raw body, compared in constant time, with a timestamp within five minutes of the clock. A missing, wrong or stale signature, or a missing secret, is answered with 400.
+- A valid `transaction.completed`, `transaction.paid`, `transaction.payment_failed`, `transaction.canceled` or `adjustment.updated` event only asks the host to read that transaction again (`data.id`, or `data.transaction_id` for an adjustment), through the host's order read request. Nothing is settled from the notification itself, so a repeated or replayed delivery only repeats a harmless read. Any other valid event is answered with 200 and ignored. A rejected adjustment is logged as a warning, because the host has no state for it.
+- Tests for the signature check, the event reading, the endpoint, the gateway delegation and the manifest route and setting.
+
+### Changed
+
+- The manifest now declares the `endpoints` capability, the callback route and the `webhook_secret` setting in English, Russian and Armenian. Payments still settle through the host's status read, and without the secret setting every notification is refused.
+
 ## [1.2.0] - 2026-11-21
 
 ### Changed

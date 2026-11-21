@@ -122,6 +122,23 @@ internal static class PaddleSamples
         return "{\"data\":{" + member + "\"status\":\"active\"},\"meta\":{\"request_id\":\"req-6\"}}";
     }
 
+    /// <summary>Builds a notification about a transaction.</summary>
+    /// <param name="eventType">The event type, for example <c>transaction.completed</c>.</param>
+    /// <param name="transactionId">The id of the transaction in <c>data.id</c>.</param>
+    /// <returns>The JSON a notification destination receives.</returns>
+    public static string Notification(string eventType, string transactionId)
+    {
+        return $$$"""{"event_id":"evt_01h8bxpvx398a7zbawb5f2z0td","event_type":"{{{eventType}}}","data":{"id":"{{{transactionId}}}","status":"completed"}}""";
+    }
+
+    /// <summary>Builds an <c>adjustment.updated</c> notification about a refund of the sample transaction.</summary>
+    /// <param name="status">The status of the adjustment.</param>
+    /// <returns>The JSON a notification destination receives.</returns>
+    public static string AdjustmentNotification(string status)
+    {
+        return $$$"""{"event_id":"evt_01h8bxpvx398a7zbawb5f2z0td","event_type":"adjustment.updated","data":{"id":"adj_01h8bxpvx398a7zbawb5f2z0td","transaction_id":"{{{TransactionId}}}","status":"{{{status}}}"}}""";
+    }
+
     /// <summary>Builds a Paddle error body.</summary>
     /// <param name="code">The error code.</param>
     /// <param name="requestId">The request id.</param>

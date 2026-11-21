@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Xml.Linq;
+using Hostpanel.Sdk.Plugins.Endpoints;
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Lifecycle;
 using Hostpanel.Sdk.Plugins.Manifest;
@@ -48,14 +49,22 @@ public sealed class PluginManifestTests
         Assert.True(manifest.ShowInIntegrations);
     }
 
-    /// <summary>The plugin declares no capability and no route: settlement is the host polling the status, so there is nothing to forward.</summary>
+    /// <summary>
+    /// The plugin declares the endpoints capability and one callback route, the notification webhook, and the gateway
+    /// implements the contract behind it. The route has no permission and does not stream, and no client or admin route
+    /// is declared.
+    /// </summary>
     [Fact]
-    public void Manifest_DeclaresNoCapabilitiesOrRoutes()
+    public void Manifest_DeclaresTheEndpointsCapabilityAndTheWebhookRoute()
     {
         var manifest = Load();
 
-        Assert.Empty(manifest.Capabilities);
-        Assert.Empty(manifest.Api.Callbacks);
+        Assert.Equal(new[] { PluginCapabilities.Endpoints }, manifest.Capabilities.ToArray());
+        Assert.True(typeof(IPluginEndpoints).IsAssignableFrom(typeof(PaddlePaymentGateway)));
+        var route = Assert.Single(manifest.Api.Callbacks);
+        Assert.Equal(PluginRouteMethod.Post, route.Method);
+        Assert.Equal("/webhook", route.Path);
+        Assert.Empty(manifest.Api.CallbackProblems());
         Assert.Empty(manifest.Api.Client);
         Assert.Empty(manifest.Api.Admin);
         Assert.Empty(manifest.ExternalOrigins);
@@ -125,6 +134,9 @@ public sealed class PluginManifestTests
 
         Assert.Equal(PluginSettingType.Select, settings[PaddleConfigKeys.Currency].Type);
         Assert.Equal(PluginSettingType.Select, settings[PaddleConfigKeys.TaxCategory].Type);
+
+        Assert.Equal(PluginSettingType.Secret, settings[PaddleConfigKeys.WebhookSecret].Type);
+        Assert.False(settings[PaddleConfigKeys.WebhookSecret].Required);
     }
 
     /// <summary>Every setting key the code reads is declared, and nothing is declared that the code ignores.</summary>
@@ -138,6 +150,7 @@ public sealed class PluginManifestTests
             PaddleConfigKeys.Mode,
             PaddleConfigKeys.Currency,
             PaddleConfigKeys.TaxCategory,
+            PaddleConfigKeys.WebhookSecret,
         }.OrderBy(k => k, StringComparer.Ordinal).ToArray();
 
         Assert.Equal(read, declared);

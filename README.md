@@ -47,6 +47,7 @@ Configured on the Integrations page after installing the plugin.
 | `mode` | select: `sandbox`, `live` | yes | Environment. An empty value means sandbox; any other value is refused, so a typo cannot reach live money. |
 | `currency` | select (25 currencies) | yes | The one currency the plugin charges in. The host offers Paddle only for invoices in this currency. |
 | `tax_category` | select | yes | Tax category of the product Paddle creates for each invoice. Defaults to `standard`. |
+| `webhook_secret` | secret | no | The secret key of a Paddle notification destination. Without it every notification is refused and payments still settle through the status checks. See "Settlement". |
 
 Sandbox and live are separate Paddle accounts with separate keys.
 
@@ -71,14 +72,26 @@ account access.
    approved domain). Without one Paddle refuses to create a transaction. Set the success redirect of that checkout to
    your panel so the payer comes back after paying.
 2. Create an API key and paste it into `api_key`.
+3. Optional, to settle payments sooner: under Developer tools, Notifications, add a destination of type URL that points to
+   `/api/plugins/paddle/callback/webhook` on your panel, subscribe it to `transaction.completed`, `transaction.paid`,
+   `transaction.payment_failed`, `transaction.canceled` and `adjustment.updated`, and paste its secret key into
+   `webhook_secret`.
 
 ## Settlement
 
-Payments settle only through the host's status polling: the host calls `GetStatusAsync`, which reads Paddle's own state of the
-transaction every time. The plugin takes no webhook: a notification could only repeat what the status call already reads from Paddle, and
-the plugin would act on nothing in it. A paid status is trusted only when the answer names the requested transaction, the
+Payments settle only through the host's status read: the host calls `GetStatusAsync`, which reads Paddle's own state of the
+transaction every time. A paid status is trusted only when the answer names the requested transaction, the
 configured currency and a positive total; a paid answer that fails any of these stays pending and a warning is logged, so a
 payment is never credited without an amount.
+
+A notification never settles anything either. With the `endpoints` capability the plugin serves `POST /webhook` under
+`/api/plugins/paddle/callback/`. A delivery is accepted only when its `Paddle-Signature` header (`ts` and `h1`) verifies: `h1` is
+the HMAC-SHA256 of the timestamp, a colon and the raw body, keyed with the `webhook_secret` of the destination, compared in
+constant time, and the timestamp must be within five minutes of the clock. A missing, wrong or stale signature, or a missing
+secret, is answered with 400. A valid delivery of `transaction.completed`, `transaction.paid`, `transaction.payment_failed`,
+`transaction.canceled` or `adjustment.updated` only asks the host to read that transaction again (`data.id`, or
+`data.transaction_id` for an adjustment) and is answered with 200, as is any other event. A rejected adjustment is logged as
+a warning, because the host has no state for it. A repeated delivery only repeats a harmless read request.
 
 ## Refunds and cancelling
 
@@ -95,7 +108,7 @@ Cancelling (`IPaymentCancelPlugin`) is allowed only for a transaction that is st
 
 ## Not built yet
 
-These need a change of the plugin SDK or a decision of the owner, so they are not in this plugin: notifications and a
+These need a change of the plugin SDK or a decision of the owner, so they are not in this plugin: a
 reversal state after a payment is paid, a return to the invoice after payment (Paddle has no per-transaction success
 address, so the payer comes back through the static redirect set in Paddle), a customer portal and saved payment methods
 (they need client pages), business details for reverse charge, multi-currency (the payment instruction carries no
@@ -192,6 +205,15 @@ Confirm it with a sandbox account before going live:
   uses, and `website-hosting` is a tax category your account has approved.
 - The success redirect of the checkout brings the payer back to the panel; the plugin does not send a return address.
 - The currencies in the `currency` setting are all accepted for checkout by your account and take amounts in the minor unit.
+- The `Paddle-Signature` header reads `ts=<unix seconds>;h1=<hex>`, and `h1` is the HMAC-SHA256 of `<ts>:<raw body>` keyed
+  with the secret of the notification destination. Paddle may send more than one `h1` while it rotates a secret, and one
+  match is enough.
+- An `adjustment.updated` event names its transaction in `data.transaction_id`, and the transaction events name it in
+  `data.id`.
+- A transaction id is `txn_` followed by 26 lower case letters or digits, and the plugin ignores an event whose id does not
+  have that shape.
+- The five minute tolerance on the signature timestamp is this plugin's own choice, not a value Paddle documents. A
+  delivery whose clock differs by more is refused with a 400, so keep the server's clock accurate.
 
 ## Brand assets
 
