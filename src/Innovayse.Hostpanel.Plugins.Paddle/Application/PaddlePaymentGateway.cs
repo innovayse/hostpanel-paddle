@@ -1,5 +1,6 @@
 using System.Net;
 using Hostpanel.Sdk.Base;
+using Hostpanel.Sdk.Plugins.Endpoints;
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Http;
 using Hostpanel.Sdk.Plugins.Lifecycle;
@@ -11,6 +12,7 @@ using Innovayse.Hostpanel.Plugins.Paddle.Infrastructure;
 using Innovayse.Hostpanel.Plugins.Paddle.Infrastructure.Configuration;
 using Innovayse.Hostpanel.Plugins.Paddle.Infrastructure.Exceptions;
 using Innovayse.Hostpanel.Plugins.Paddle.Infrastructure.Exceptions.Enums;
+using Innovayse.Hostpanel.Plugins.Paddle.Infrastructure.Json;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
@@ -21,14 +23,15 @@ namespace Innovayse.Hostpanel.Plugins.Paddle.Application;
 /// that is not in the product catalog; the payer is sent to the checkout address Paddle returns and pays there. Paddle
 /// is the merchant of record: it sells to the payer, calculates and collects the tax and pays the merchant out. The
 /// plugin reads the transaction when the host asks for the status, and refunds through adjustments on request. Payments
-/// settle only through that status call, which the host polls and which always reads Paddle's own state; the plugin
-/// takes no webhook. When the host knows the payer's e-mail address the transaction is made for that Paddle customer,
-/// which is found by the address or created. An unpaid transaction can be canceled
+/// settle only through that status call, which always reads Paddle's own state; a signed notification (see
+/// <see cref="PaddleWebhookEndpoint"/>) only asks the host to make that read sooner. When the host knows the payer's
+/// e-mail address the transaction is made for that Paddle customer, which is found by the address or created. An
+/// unpaid transaction can be canceled
 /// (<see cref="IPaymentCancelPlugin"/>), and the admin's Test Connection button makes a real authenticated call
 /// (<see cref="IPluginStatus"/>). Configured from the admin Integrations page through the <c>integration:paddle:*</c>
 /// settings.
 /// </summary>
-public sealed class PaddlePaymentGateway : PaymentGatewayBase, IPaymentCancelPlugin, IPluginStatus
+public sealed class PaddlePaymentGateway : PaymentGatewayBase, IPaymentCancelPlugin, IPluginStatus, IPluginEndpoints
 {
     /// <summary>The plugin id as declared in plugin.json.</summary>
     public const string PluginId = "paddle";
@@ -52,6 +55,9 @@ public sealed class PaddlePaymentGateway : PaymentGatewayBase, IPaymentCancelPlu
     /// <summary>The SDK helper every call to Paddle is sent and read through, on the clock the gateway was
     /// given.</summary>
     private readonly PluginHttp _pluginHttp;
+
+    /// <summary>The clock the request timeouts and the age of a notification run on.</summary>
+    private readonly TimeProvider _time;
 
     /// <summary>Initializes the gateway; called by the plugin activator through its public constructor.</summary>
     /// <param name="configuration">Composed configuration carrying the integration settings.</param>
@@ -86,6 +92,7 @@ public sealed class PaddlePaymentGateway : PaymentGatewayBase, IPaymentCancelPlu
         _logger = logger;
         _http = httpClient;
         _pluginHttp = new PluginHttp(time);
+        _time = time;
     }
 
     /// <inheritdoc/>
@@ -263,6 +270,13 @@ public sealed class PaddlePaymentGateway : PaymentGatewayBase, IPaymentCancelPlu
         }
 
         return new PluginStatusReport(PluginHealth.Healthy, $"Paddle accepted the API key for the {mode} environment.");
+    }
+
+    /// <inheritdoc/>
+    public async Task<PluginReply> HandleAsync(PluginCall call, CancellationToken ct)
+    {
+        return await new PaddleWebhookEndpoint(
+            GetConfig(PaddleConfigKeys.WebhookSecret), new PaddleEventReader(), _time, _logger).HandleAsync(call, ct);
     }
 
     /// <summary>Tells whether a failure is Paddle refusing the API key itself (401 or 403), as opposed to an outage or
