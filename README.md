@@ -152,7 +152,7 @@ src/Innovayse.Hostpanel.Plugins.Paddle/
   Application/       PaddlePaymentGateway (the entry point), status mapping, Interfaces/IPaddleApi (the port)
   Infrastructure/    PaddleApiClient, request bodies, endpoints, Dtos/ (Paddle JSON), Configuration/, Exceptions/
   plugin.json        the manifest shipped in the package
-  assets/icon.svg    the plugin icon named by "icon" in plugin.json (plain SVG, no script or external reference)
+  assets/icon.png    the plugin icon named by "icon" in plugin.json (the brand's official square app icon, PNG)
 screenshots/   the cover and three screenshots the marketplace shows (WebP, at most 2 MiB each), shipped in the package
 design/        the editable SVG source of each image (not packaged)
 tests/Innovayse.Hostpanel.Plugins.Paddle.Tests/   mirrors src/, plus Architecture/ and Support/
@@ -176,7 +176,7 @@ described in `rules/plugin.md` and in the header of `.github/workflows/release.y
 2. Merge to `main` once `ci.yml` is green.
 3. Push the tag `vX.Y.Z` on the merged commit. `release.yml` checks the versions, builds and tests, waits for a reviewer to
    approve the `release` environment, signs `Innovayse.Hostpanel.Plugins.Paddle.dll`, `plugin.json`, `CHANGELOG.md` and
-   `assets/icon.svg` and the `screenshots/` images, publishes `hostpanel-paddle-X.Y.Z.zip` with its SHA-256 as a GitHub release and uploads the same zip to
+   `assets/icon.png` and the `screenshots/` images, publishes `hostpanel-paddle-X.Y.Z.zip` with its SHA-256 as a GitHub release and uploads the same zip to
    the plugin marketplace. The plugin id `paddle` must already exist under the official publisher.
 
 ## Assumptions to verify in the sandbox
@@ -217,7 +217,7 @@ Confirm it with a sandbox account before going live:
 
 ## Brand assets
 
-The Paddle name and logo belong to Paddle. The logo in `src/Innovayse.Hostpanel.Plugins.Paddle/assets/icon.svg` and in the
+The Paddle name and logo belong to Paddle. The plugin icon, `src/Innovayse.Hostpanel.Plugins.Paddle/assets/icon.png`, is Paddle's official square app icon as published on paddle.com. The logo in the
 images under `design/` and `screenshots/` is Paddle's own logo as published on paddle.com, with its shapes and colours
 unchanged, used only to identify the integration. Source:
 `https://www.paddle.com/_next/static/media/paddle-logo.3nuh_p47ikphg.svg` (light on dark) and

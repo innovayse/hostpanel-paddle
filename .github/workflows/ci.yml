@@ -57,7 +57,7 @@ jobs:
           cp "$PROJECT_DIR/plugin.json" dist/paddle/
           cp CHANGELOG.md dist/paddle/
           mkdir -p dist/paddle/assets
-          cp "$PROJECT_DIR/assets/icon.svg" dist/paddle/assets/
+          cp "$PROJECT_DIR/assets/icon.png" dist/paddle/assets/
           mkdir -p dist/paddle/screenshots
           cp screenshots/*.webp dist/paddle/screenshots/
           count=$(find dist/paddle -type f | wc -l)
