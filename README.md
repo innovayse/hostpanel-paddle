@@ -111,8 +111,10 @@ Cancelling (`IPaymentCancelPlugin`) is allowed only for a transaction that is st
 These need a change of the plugin SDK or a decision of the owner, so they are not in this plugin: a
 reversal state after a payment is paid, a return to the invoice after payment (Paddle has no per-transaction success
 address, so the payer comes back through the static redirect set in Paddle), a customer portal and saved payment methods
-(they need client pages), business details for reverse charge, multi-currency (the payment instruction carries no
-invoice currency), and the tax preview (Paddle already takes the tax out of the tax-inclusive amount, so a second tax
+(they need client pages), business details for reverse charge, multi-currency (as of Hostpanel.Sdk 3.17.1 `PaymentInstruction` has no currency member; `IPaymentPlugin.AcceptsCurrency` only
+gates the invoice, so `CreatePaymentAsync` cannot know which accepted currency to charge), a decline reason shown to the
+payer (`GatewayPaymentStatus` carries only `State`, `TransactionId`, `RawStatus`, `AmountMinor`, `Currency` and `SavedMethod`, and
+`GatewayPaymentState.Declined` has no reason field), and the tax preview (Paddle already takes the tax out of the tax-inclusive amount, so a second tax
 calculation in the host would count it twice).
 
 ## Install

@@ -6,6 +6,10 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The README states exactly which SDK members block multi-currency charging and a client-visible decline reason.
+
 ## [1.3.2] - 2026-11-25
 
 ### Fixed
