@@ -96,15 +96,19 @@ public sealed class PaddleConfigurationTests
         Assert.Equal(numeric, harness.Gateway.CurrencyCode);
     }
 
-    /// <summary>The plugin charges only in its own currency; an invoice in another one is not offered Paddle.</summary>
+    /// <summary>Every currency Paddle supports is accepted whatever the setting; any other one is not offered Paddle.</summary>
     [Fact]
-    public void AcceptsCurrency_IsTrueOnlyForTheConfiguredCurrency()
+    public void AcceptsCurrency_IsTrueForEverySupportedCurrency()
     {
         var harness = new GatewayHarness(new Dictionary<string, string?> { [PaddleConfigKeys.Currency] = "EUR" });
         IPaymentPlugin plugin = harness.Gateway;
 
         Assert.True(plugin.AcceptsCurrency("978"));
-        Assert.False(plugin.AcceptsCurrency("840"));
+        Assert.True(plugin.AcceptsCurrency("840"));
+        Assert.True(plugin.AcceptsCurrency("392"));
+        Assert.False(plugin.AcceptsCurrency("051"));
+        Assert.False(plugin.AcceptsCurrency("EUR"));
+        Assert.False(plugin.AcceptsCurrency(string.Empty));
     }
 
     /// <summary>A currency the plugin does not charge in is refused when the plugin is used.</summary>

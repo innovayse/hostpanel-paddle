@@ -99,6 +99,14 @@ public sealed class PaddlePaymentGateway : PaymentGatewayBase, IPaymentCancelPlu
     public string CurrencyCode => ConfiguredCurrency().Numeric;
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// Paddle charges in any of its supported currencies on the same account, so every one of them is accepted and each
+    /// invoice is charged in its own currency (<see cref="PaymentInstruction.Currency"/>). The <c>currency</c> setting is
+    /// only the fallback for a host that does not say which currency to charge in.
+    /// </remarks>
+    public bool AcceptsCurrency(string currencyNumeric) => PaddleCurrencies.FromNumeric(currencyNumeric) is not null;
+
+    /// <inheritdoc/>
     /// <exception cref="InvalidOperationException">The address Paddle returned for the payer does not open the
     /// transaction that was created.</exception>
     public async Task<PaymentSession> CreatePaymentAsync(PaymentInstruction instruction, CancellationToken ct)
@@ -108,7 +116,7 @@ public sealed class PaddlePaymentGateway : PaymentGatewayBase, IPaymentCancelPlu
         var client = CreateClient();
         var customerId = await EnsureCustomerAsync(client, instruction.PayerEmail, ct);
         var transaction = await client.CreateTransactionAsync(
-            instruction, ConfiguredCurrency(), ConfiguredTaxCategory(), customerId, ct);
+            instruction, ChargeCurrency(instruction), ConfiguredTaxCategory(), customerId, ct);
 
         // The payer is sent to the address Paddle names. The host name is not pinned, because Paddle opens the checkout
         // on the merchant's own payment link; the address must be https and open this very transaction.
@@ -136,7 +144,7 @@ public sealed class PaddlePaymentGateway : PaymentGatewayBase, IPaymentCancelPlu
             return PaddleTransactionStatusMapper.NotFound(ex.ErrorCode).Status;
         }
 
-        var reading = PaddleTransactionStatusMapper.Map(transaction, gatewayOrderId, ConfiguredCurrency());
+        var reading = PaddleTransactionStatusMapper.Map(transaction, gatewayOrderId);
         if (reading.PaidAnswerUnusable)
         {
             _logger.LogWarning(
@@ -355,6 +363,25 @@ public sealed class PaddlePaymentGateway : PaymentGatewayBase, IPaymentCancelPlu
             _ => throw new InvalidOperationException(
                 $"Paddle: the '{PaddleConfigKeys.Mode}' setting must be '{SandboxModeName}' or '{LiveModeName}'."),
         };
+    }
+
+    /// <summary>
+    /// The currency a payment is charged in: the invoice currency the host sends, or the <c>currency</c> setting when the
+    /// host sends none. It is read before anything is created at Paddle, so a currency Paddle does not take creates nothing.
+    /// </summary>
+    /// <param name="instruction">The payment instruction.</param>
+    /// <returns>The currency.</returns>
+    /// <exception cref="ArgumentException">The instruction names a currency this plugin does not charge in.</exception>
+    private PaddleCurrency ChargeCurrency(PaymentInstruction instruction)
+    {
+        if (instruction.Currency is null)
+        {
+            return ConfiguredCurrency();
+        }
+
+        return PaddleCurrencies.FromNumeric(instruction.Currency)
+            ?? throw new ArgumentException(
+                $"Paddle: currency '{instruction.Currency}' is not one this plugin charges in.", nameof(instruction));
     }
 
     /// <summary>Reads the <c>currency</c> setting, defaulting to US dollars.</summary>

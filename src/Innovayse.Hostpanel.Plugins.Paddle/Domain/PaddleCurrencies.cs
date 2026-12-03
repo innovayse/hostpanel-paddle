@@ -3,7 +3,10 @@ namespace Innovayse.Hostpanel.Plugins.Paddle.Domain;
 /// <summary>The currencies this plugin charges in. Paddle takes an amount in the currency's minor unit, the same unit the host uses.</summary>
 internal static class PaddleCurrencies
 {
-    /// <summary>The currencies offered in the <c>currency</c> setting; each is one Paddle lists as a checkout currency.</summary>
+    /// <summary>
+    /// The currencies this plugin charges in, each one Paddle lists as a supported checkout currency; also the options of
+    /// the <c>currency</c> setting.
+    /// </summary>
     private static readonly PaddleCurrency[] Supported =
     [
         new("AUD", "036"),
@@ -32,6 +35,14 @@ internal static class PaddleCurrencies
         new("USD", "840"),
         new("ZAR", "710"),
     ];
+
+    /// <summary>Finds a currency by the ISO 4217 numeric code the host uses.</summary>
+    /// <param name="numeric">The numeric code, for example <c>978</c>; may be <see langword="null"/>.</param>
+    /// <returns>The currency, or <see langword="null"/> when this plugin does not charge in it.</returns>
+    public static PaddleCurrency? FromNumeric(string? numeric)
+    {
+        return Supported.FirstOrDefault(c => string.Equals(c.Numeric, numeric, StringComparison.Ordinal));
+    }
 
     /// <summary>Finds a currency by its alphabetic code.</summary>
     /// <param name="alpha">The code, in any case; may be <see langword="null"/>.</param>

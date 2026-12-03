@@ -9,12 +9,14 @@ namespace Innovayse.Hostpanel.Plugins.Paddle.Infrastructure.Dtos;
 /// <param name="CurrencyCode">The alphabetic currency code.</param>
 /// <param name="Details">The totals and line items.</param>
 /// <param name="Checkout">The checkout address.</param>
+/// <param name="Payments">The payment attempts, each with its status and, when it failed, its error code.</param>
 internal sealed record PaddleTransactionWire(
     [property: JsonPropertyName("id")] string? Id,
     [property: JsonPropertyName("status")] string? Status,
     [property: JsonPropertyName("currency_code")] string? CurrencyCode = null,
     [property: JsonPropertyName("details")] PaddleDetailsWire? Details = null,
-    [property: JsonPropertyName("checkout")] PaddleCheckoutWire? Checkout = null)
+    [property: JsonPropertyName("checkout")] PaddleCheckoutWire? Checkout = null,
+    [property: JsonPropertyName("payments")] IReadOnlyList<PaddlePaymentWire>? Payments = null)
 {
     /// <summary>Converts the wire transaction into the plugin's own transaction.</summary>
     /// <returns>The transaction.</returns>
@@ -26,6 +28,7 @@ internal sealed record PaddleTransactionWire(
             Details?.Totals?.CurrencyCode ?? CurrencyCode,
             Details?.Totals?.Total,
             Checkout?.Url,
-            Details?.LineItems?.FirstOrDefault()?.Id);
+            Details?.LineItems?.FirstOrDefault()?.Id,
+            Payments?.Select(p => p.ToDomain()).ToList());
     }
 }

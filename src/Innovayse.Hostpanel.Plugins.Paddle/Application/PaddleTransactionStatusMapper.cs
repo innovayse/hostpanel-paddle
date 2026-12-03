@@ -11,28 +11,29 @@ internal static class PaddleTransactionStatusMapper
     /// <summary>
     /// Maps a transaction. A paid status is reported as paid only when <see cref="TrustedTotal"/> accepts the answer;
     /// otherwise it is pending, so a payment is never credited without an amount. <c>canceled</c> is declined; every
-    /// status that is not finished, and a status Paddle adds later, is pending.
+    /// status that is not finished, and a status Paddle adds later, is pending. <c>past_due</c> is pending as well: no money
+    /// was taken and Paddle may still collect it, so it is neither paid nor final. A declined or pending answer carries the
+    /// reason of the latest failed payment attempt, mapped to the host's own <see cref="PaymentFailureReason"/>.
     /// </summary>
     /// <param name="transaction">The transaction as Paddle reports it.</param>
     /// <param name="requestedId">The transaction id the host asked about.</param>
-    /// <param name="currency">The currency this plugin is configured to charge in.</param>
     /// <returns>The status for the host, and whether a paid answer was kept pending.</returns>
-    public static PaddleStatusReading Map(PaddleTransaction transaction, string requestedId, PaddleCurrency currency)
+    public static PaddleStatusReading Map(PaddleTransaction transaction, string requestedId)
     {
         switch (transaction.StatusKind)
         {
             case PaddleTransactionStatus.Paid:
             case PaddleTransactionStatus.Completed:
-                return TrustedTotal(transaction, requestedId, currency) is { } total
+                return TrustedTotal(transaction, requestedId) is { } trusted
                     ? new PaddleStatusReading(
-                        new GatewayPaymentStatus(GatewayPaymentState.Paid, transaction.Id, transaction.Status, total, currency.Numeric))
+                        new GatewayPaymentStatus(GatewayPaymentState.Paid, transaction.Id, transaction.Status, trusted.Total, trusted.Currency.Numeric))
                     : new PaddleStatusReading(Status(GatewayPaymentState.Pending, transaction.Status), PaidAnswerUnusable: true);
             case PaddleTransactionStatus.Canceled:
-                return new PaddleStatusReading(Status(GatewayPaymentState.Declined, transaction.Status));
+                return new PaddleStatusReading(Status(GatewayPaymentState.Declined, transaction.Status, FailureReason(transaction)));
             default:
-                // Draft, ready and every other status, known or added later: not finished, so the host keeps waiting and
-                // credits nothing.
-                return new PaddleStatusReading(Status(GatewayPaymentState.Pending, transaction.Status));
+                // Draft, ready, billed, past_due and every other status, known or added later: not finished, so the host keeps
+                // waiting and credits nothing. A failed attempt on it is reported so the payer knows why and can retry.
+                return new PaddleStatusReading(Status(GatewayPaymentState.Pending, transaction.Status, FailureReason(transaction)));
         }
     }
 
@@ -53,28 +54,39 @@ internal static class PaddleTransactionStatusMapper
     }
 
     /// <summary>
-    /// Decides whether a paid answer can be trusted as a payment: the transaction id equals the requested one, the currency is
-    /// the configured one and the total is a positive whole amount. This is the one place that decides it.
+    /// Decides whether a paid answer can be trusted as a payment: the transaction id equals the requested one, the
+    /// transaction's own <c>currency_code</c> is one this plugin charges in and the total is a positive whole amount. The
+    /// currency reported is the transaction's own, never a setting, so the host compares what Paddle actually charged with
+    /// the invoice and refuses any other currency. This is the one place that decides it.
     /// </summary>
     /// <param name="transaction">The transaction Paddle calls paid.</param>
     /// <param name="requestedId">The transaction id the host asked about.</param>
-    /// <param name="currency">The currency this plugin is configured to charge in.</param>
-    /// <returns>The total in minor units when the answer is trusted, otherwise <see langword="null"/>.</returns>
-    private static long? TrustedTotal(PaddleTransaction transaction, string requestedId, PaddleCurrency currency)
+    /// <returns>The total in minor units and the currency when the answer is trusted, otherwise <see langword="null"/>.</returns>
+    private static (long Total, PaddleCurrency Currency)? TrustedTotal(PaddleTransaction transaction, string requestedId)
     {
         var total = PaddleAmounts.ToMinor(transaction.Total);
+        var currency = PaddleCurrencies.FromAlpha(transaction.CurrencyCode);
         var trusted = string.Equals(transaction.Id, requestedId, StringComparison.Ordinal)
-            && string.Equals(transaction.CurrencyCode, currency.Alpha, StringComparison.OrdinalIgnoreCase)
+            && currency is not null
             && total is > 0;
-        return trusted ? total : null;
+        return trusted ? (total!.Value, currency!) : null;
+    }
+
+    /// <summary>The reason of the latest payment attempt when it failed with an error code; otherwise <see langword="null"/>.</summary>
+    /// <param name="transaction">The transaction as Paddle reports it.</param>
+    /// <returns>The reason for the host, or <see langword="null"/>.</returns>
+    private static PaymentFailureReason? FailureReason(PaddleTransaction transaction)
+    {
+        return transaction.LatestPayment?.ErrorKind is { } code ? PaddleFailureReasons.From(code) : null;
     }
 
     /// <summary>Builds a status that hands the host no transaction id and no amount.</summary>
     /// <param name="state">The state for the host.</param>
     /// <param name="rawStatus">The raw status for diagnostics.</param>
+    /// <param name="reason">Why the latest attempt failed, or <see langword="null"/>.</param>
     /// <returns>The status.</returns>
-    private static GatewayPaymentStatus Status(GatewayPaymentState state, string? rawStatus)
+    private static GatewayPaymentStatus Status(GatewayPaymentState state, string? rawStatus, PaymentFailureReason? reason = null)
     {
-        return new GatewayPaymentStatus(state, null, rawStatus);
+        return new GatewayPaymentStatus(state, null, rawStatus) { FailureReason = reason };
     }
 }

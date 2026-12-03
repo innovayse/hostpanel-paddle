@@ -11,7 +11,7 @@ API (not Paddle Classic). It is an external plugin: a separate .NET class librar
 `Hostpanel.Sdk` package.
 
 - Plugin id: `paddle`, type `Payment`, manifest version 2.
-- SDK: `Hostpanel.Sdk` **3.11.0** from nuget.org, pinned in `Directory.Packages.props`.
+- SDK: `Hostpanel.Sdk` **3.19.0** from nuget.org, pinned in `Directory.Packages.props`.
 - Target: `net8.0`.
 - License: proprietary, all rights reserved by Innovayse (see `LICENSE`).
 
@@ -27,8 +27,8 @@ account, so pick one your account may sell.
 
 | Host operation | Paddle API | Notes |
 |---|---|---|
-| Start a payment | `POST /transactions` | One item with a non-catalog price and product (created inline for this transaction), quantity one, automatic collection, tax inclusive, in the configured currency. The amount is the invoice amount in minor units, written as Paddle's text of the currency's lowest denomination. The payer is sent to `checkout.url`, which Paddle builds from the default payment link of your account. The address must be `https`, carry no credentials and carry `_ptxn=<transaction id>` for the transaction just created, or the payment is refused with an error saying the checkout address does not open the transaction. The host name is not pinned to a Paddle domain: see "Checkout address" below. |
-| Read the status | `GET /transactions/{id}` | A paid or completed transaction that passes the checks in "Settlement" is `Paid`, with the transaction id, the total and the currency for the host to compare with the invoice. `canceled` is declined. Every other status, known or not, is pending, so an unknown status never counts as paid. A transaction id Paddle does not know (404) is declined; an outage is raised so the host asks again. |
+| Start a payment | `POST /transactions` | One item with a non-catalog price and product (created inline for this transaction), quantity one, automatic collection, tax inclusive, in the invoice currency the host sends (the configured currency when the host sends none). The amount is the invoice amount in minor units, written as Paddle's text of the currency's lowest denomination. The payer is sent to `checkout.url`, which Paddle builds from the default payment link of your account. The address must be `https`, carry no credentials and carry `_ptxn=<transaction id>` for the transaction just created, or the payment is refused with an error saying the checkout address does not open the transaction. The host name is not pinned to a Paddle domain: see "Checkout address" below. |
+| Read the status | `GET /transactions/{id}` | A paid or completed transaction that passes the checks in "Settlement" is `Paid`, with the transaction id, the total and the currency for the host to compare with the invoice. `canceled` is declined. Every other status, known or not, is pending (`past_due` included: no money was taken and Paddle may still collect it), so an unknown status never counts as paid. A declined or pending answer whose latest payment attempt (`payments[]`, newest `created_at`) carries an `error_code` reports a failure reason from the SDK's fixed list (see "Failure reasons"); Paddle's own code never reaches the client. A transaction id Paddle does not know (404) is declined; an outage is raised so the host asks again. |
 | Payer | `GET /customers?email=`, then `POST /customers` | When the host knows the payer's e-mail address, the active Paddle customer of that address is reused, or created when there is none, and the transaction is made for that `customer_id`: the payer does not retype the address, and Paddle keeps one customer for the payer. Without an address the payment is anonymous. The address is sent to Paddle only and is never logged or put in an error. |
 | Cancel an unpaid payment | `GET /transactions/{id}`, then `PATCH /transactions/{id}` | A `draft` or `ready` transaction is set to `canceled`. One that is already canceled answers `AlreadyCancelled` with no second call. A paid, completed or any other status answers `NotCancellable`: only a refund moves paid money back. |
 | Test Connection | `GET /event-types` | A cheap authenticated read. A missing key, a key of the other environment, a refused key (401 or 403) and an outage are reported as unavailable, with no key and no Paddle text. |
@@ -45,7 +45,7 @@ Configured on the Integrations page after installing the plugin.
 |---|---|---|---|
 | `api_key` | secret | yes | A server-side API key from Paddle, Developer tools, Authentication. Stored encrypted by the host and never logged. A sandbox key starts with `pdl_sdbx_` and is the only key accepted while the mode is `sandbox`; a live key starts with `pdl_live_` and is the only key accepted with `live`. Any other key is refused before any call, so a live key is never sent to the sandbox, a sandbox key never to live and a key of unknown origin never anywhere. |
 | `mode` | select: `sandbox`, `live` | yes | Environment. An empty value means sandbox; any other value is refused, so a typo cannot reach live money. |
-| `currency` | select (25 currencies) | yes | The one currency the plugin charges in. The host offers Paddle only for invoices in this currency. |
+| `currency` | select (25 currencies) | yes | The fallback currency, used only when the host does not send the invoice currency. Paddle is offered for an invoice in any of the 25 currencies and charges it in that currency. |
 | `tax_category` | select | yes | Tax category of the product Paddle creates for each invoice. Defaults to `standard`. |
 | `webhook_secret` | secret | no | The secret key of a Paddle notification destination. Without it every notification is refused and payments still settle through the status checks. See "Settlement". |
 
@@ -77,11 +77,30 @@ account access.
    `transaction.payment_failed`, `transaction.canceled` and `adjustment.updated`, and paste its secret key into
    `webhook_secret`.
 
+## Failure reasons
+
+Paddle's `payments[].error_code` of the latest attempt is mapped to the SDK's `PaymentFailureReason`; the host shows the
+client a sentence of its own for the value.
+
+| Paddle `error_code` | Reason |
+| --- | --- |
+| `not_enough_balance` | `InsufficientFunds` |
+| `expired_card` | `ExpiredPaymentMethod` |
+| `invalid_payment_details`, `redacted_payment_method` | `InvalidPaymentDetails` |
+| `authentication_failed`, `payment_attempt_expired` | `AuthenticationFailed` |
+| `fraud`, `blocked_by_policy` | `FraudSuspected` |
+| `invalid_amount`, `transaction_not_permitted` | `LimitExceeded` |
+| `preferred_network_not_supported`, `prepaid_card_not_supported` | `PaymentMethodNotSupported` |
+| `blocked_card`, `declined_not_retryable` | `PaymentMethodBlocked` |
+| `issuer_unavailable`, `psp_error`, `system_error` | `ProcessingError` |
+| `declined`, `canceled`, `unknown`, `already_canceled`, `already_refunded`, any later code | `Declined` |
+
 ## Settlement
 
 Payments settle only through the host's status read: the host calls `GetStatusAsync`, which reads Paddle's own state of the
-transaction every time. A paid status is trusted only when the answer names the requested transaction, the
-configured currency and a positive total; a paid answer that fails any of these stays pending and a warning is logged, so a
+transaction every time. A paid status is trusted only when the answer names the requested transaction, a currency
+this plugin charges in (the transaction's own `currency_code`, which is reported to the host so the host refuses any currency
+other than the invoice's) and a positive total; a paid answer that fails any of these stays pending and a warning is logged, so a
 payment is never credited without an amount.
 
 A notification never settles anything either. With the `endpoints` capability the plugin serves `POST /webhook` under
@@ -111,8 +130,7 @@ Cancelling (`IPaymentCancelPlugin`) is allowed only for a transaction that is st
 These need a change of the plugin SDK or a decision of the owner, so they are not in this plugin: a
 reversal state after a payment is paid, a return to the invoice after payment (Paddle has no per-transaction success
 address, so the payer comes back through the static redirect set in Paddle), a customer portal and saved payment methods
-(they need client pages), business details for reverse charge, multi-currency (the payment instruction carries no
-invoice currency), and the tax preview (Paddle already takes the tax out of the tax-inclusive amount, so a second tax
+(they need client pages), business details for reverse charge, and the tax preview (Paddle already takes the tax out of the tax-inclusive amount, so a second tax
 calculation in the host would count it twice).
 
 ## Install

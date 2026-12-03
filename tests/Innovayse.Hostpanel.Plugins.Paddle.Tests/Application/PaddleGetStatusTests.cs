@@ -66,6 +66,74 @@ public sealed class PaddleGetStatusTests
         Assert.Null(result.TransactionId);
     }
 
+    /// <summary>
+    /// A paid answer reports the transaction's own currency, not the setting, so the host compares what Paddle charged with
+    /// the invoice.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task GetStatusAsync_ReportsTheTransactionsOwnCurrency()
+    {
+        var harness = new GatewayHarness(new Dictionary<string, string?> { [PaddleConfigKeys.Currency] = "USD" });
+        harness.Handler.Reply(HttpMethod.Get, PaddleSamples.TransactionPath, HttpStatusCode.OK, PaddleSamples.Transaction("completed", "1050", "EUR"));
+
+        var result = await harness.Gateway.GetStatusAsync(PaddleSamples.TransactionId, CancellationToken.None);
+
+        Assert.Equal(GatewayPaymentState.Paid, result.State);
+        Assert.Equal("978", result.Currency);
+        Assert.Null(result.FailureReason);
+    }
+
+    /// <summary>The latest failed attempt's error code is mapped to the host's reason; Paddle's code is not passed on as the reason.</summary>
+    /// <param name="status">The transaction status word.</param>
+    /// <param name="errorCode">The error code of the latest attempt.</param>
+    /// <param name="state">The expected state.</param>
+    /// <param name="reason">The expected reason.</param>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Theory]
+    [InlineData("canceled", "not_enough_balance", GatewayPaymentState.Declined, PaymentFailureReason.InsufficientFunds)]
+    [InlineData("ready", "authentication_failed", GatewayPaymentState.Pending, PaymentFailureReason.AuthenticationFailed)]
+    [InlineData("past_due", "expired_card", GatewayPaymentState.Pending, PaymentFailureReason.ExpiredPaymentMethod)]
+    [InlineData("ready", "fraud", GatewayPaymentState.Pending, PaymentFailureReason.FraudSuspected)]
+    [InlineData("ready", "blocked_card", GatewayPaymentState.Pending, PaymentFailureReason.PaymentMethodBlocked)]
+    [InlineData("ready", "psp_error", GatewayPaymentState.Pending, PaymentFailureReason.ProcessingError)]
+    [InlineData("ready", "prepaid_card_not_supported", GatewayPaymentState.Pending, PaymentFailureReason.PaymentMethodNotSupported)]
+    [InlineData("ready", "transaction_not_permitted", GatewayPaymentState.Pending, PaymentFailureReason.LimitExceeded)]
+    [InlineData("ready", "invalid_payment_details", GatewayPaymentState.Pending, PaymentFailureReason.InvalidPaymentDetails)]
+    [InlineData("ready", "declined", GatewayPaymentState.Pending, PaymentFailureReason.Declined)]
+    [InlineData("ready", "a_code_paddle_adds_later", GatewayPaymentState.Pending, PaymentFailureReason.Declined)]
+    public async Task GetStatusAsync_ReportsTheReasonOfTheLatestFailedAttempt(
+        string status, string errorCode, GatewayPaymentState state, PaymentFailureReason reason)
+    {
+        var harness = new GatewayHarness();
+        var payments = "[" + PaddleSamples.Payment("error", "declined", "2026-12-01T10:00:00Z") + ","
+            + PaddleSamples.Payment("error", errorCode, "2026-12-01T10:05:00Z") + "]";
+        harness.Handler.Reply(HttpMethod.Get, PaddleSamples.TransactionPath, HttpStatusCode.OK, PaddleSamples.Transaction(status, payments: payments));
+
+        var result = await harness.Gateway.GetStatusAsync(PaddleSamples.TransactionId, CancellationToken.None);
+
+        Assert.Equal(state, result.State);
+        Assert.Equal(reason, result.FailureReason);
+    }
+
+    /// <summary>No failed attempt, or an attempt without an error code, gives no reason.</summary>
+    /// <param name="payments">The payments array, or <see langword="null"/> for none.</param>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("[]")]
+    [InlineData("[{\"status\":\"action_required\",\"error_code\":null,\"created_at\":\"2026-12-01T10:00:00Z\"}]")]
+    public async Task GetStatusAsync_GivesNoReasonWithoutAFailedAttempt(string? payments)
+    {
+        var harness = new GatewayHarness();
+        harness.Handler.Reply(HttpMethod.Get, PaddleSamples.TransactionPath, HttpStatusCode.OK, PaddleSamples.Transaction("canceled", payments: payments));
+
+        var result = await harness.Gateway.GetStatusAsync(PaddleSamples.TransactionId, CancellationToken.None);
+
+        Assert.Equal(GatewayPaymentState.Declined, result.State);
+        Assert.Null(result.FailureReason);
+    }
+
     /// <summary>A canceled transaction is declined.</summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
@@ -90,7 +158,6 @@ public sealed class PaddleGetStatusTests
     [Theory]
     [InlineData("1050", null, PaddleSamples.TransactionId)]
     [InlineData("1050", "XYZ", PaddleSamples.TransactionId)]
-    [InlineData("1050", "EUR", PaddleSamples.TransactionId)]
     [InlineData(null, "USD", PaddleSamples.TransactionId)]
     [InlineData("abc", "USD", PaddleSamples.TransactionId)]
     [InlineData("10.50", "USD", PaddleSamples.TransactionId)]

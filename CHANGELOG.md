@@ -6,6 +6,19 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-02
+
+### Added
+
+- Multi-currency. `AcceptsCurrency` accepts every currency Paddle lists as supported (the 25 of the `currency` setting), and a payment is created in the invoice currency the host sends in `PaymentInstruction.Currency`. The `currency` setting is only the fallback when the host sends none. A currency the plugin does not charge in is refused before anything is created at Paddle.
+- Failure reasons. The latest payment attempt's `payments[].error_code` is mapped to the SDK's fixed `PaymentFailureReason` and returned in `GatewayPaymentStatus.FailureReason` on a declined (`canceled`) or pending transaction, so the host can tell the client why in their own language. Paddle's own code never reaches the client. The mapping is in the README.
+
+### Changed
+
+- A paid answer is checked against the transaction's own `currency_code`, which must be a currency this plugin charges in, and that currency is reported to the host, which refuses any currency other than the invoice's. Before, the answer had to be in the configured currency.
+- `past_due` is documented as pending: no money was taken and Paddle may still collect it, so it is neither paid nor final; a failed attempt on it carries its reason.
+- Built on Hostpanel.Sdk 3.19.0, so the minimum host version is 0.12.0.
+
 ## [1.3.2] - 2026-11-25
 
 ### Fixed
