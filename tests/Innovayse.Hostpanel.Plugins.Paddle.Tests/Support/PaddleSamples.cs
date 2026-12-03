@@ -42,8 +42,10 @@ internal static class PaddleSamples
     /// <param name="total">The total as text of the lowest denomination, or <see langword="null"/> for none.</param>
     /// <param name="currency">The alphabetic currency code, or <see langword="null"/> for none.</param>
     /// <param name="id">The transaction id, or <see langword="null"/> for none.</param>
+    /// <param name="payments">The JSON of the <c>payments</c> array, or <see langword="null"/> to leave it out.</param>
     /// <returns>The JSON.</returns>
-    public static string Transaction(string status, string? total = "1050", string? currency = "USD", string? id = TransactionId)
+    public static string Transaction(
+        string status, string? total = "1050", string? currency = "USD", string? id = TransactionId, string? payments = null)
     {
         var data = new List<string>();
         var totals = new List<string>();
@@ -69,7 +71,23 @@ internal static class PaddleSamples
         }
 
         data.Add("\"details\":{\"totals\":{" + string.Join(",", totals) + "},\"line_items\":[{\"id\":\"" + LineItemId + "\"}]}");
+        if (payments is not null)
+        {
+            data.Add("\"payments\":" + payments);
+        }
+
         return "{\"data\":{" + string.Join(",", data) + "},\"meta\":{\"request_id\":\"req-2\"}}";
+    }
+
+    /// <summary>Builds one payment attempt object of a transaction's <c>payments</c> array.</summary>
+    /// <param name="status">The attempt status word.</param>
+    /// <param name="errorCode">The error code.</param>
+    /// <param name="createdAt">When the attempt was made, as RFC 3339 text.</param>
+    /// <returns>The JSON object.</returns>
+    public static string Payment(string status, string errorCode, string createdAt)
+    {
+        return "{\"payment_attempt_id\":\"att-1\",\"status\":\"" + status + "\",\"error_code\":\"" + errorCode
+            + "\",\"created_at\":\"" + createdAt + "\",\"amount\":\"1050\"}";
     }
 
     /// <summary>Builds one adjustment object.</summary>

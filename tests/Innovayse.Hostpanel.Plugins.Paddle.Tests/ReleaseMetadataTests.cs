@@ -72,15 +72,16 @@ public sealed class ReleaseMetadataTests
     }
 
     /// <summary>
-    /// The plugin needs a host of 0.10.0 or later, the first release that ships the SDK 3.11.0 members it relies on: on an
-    /// older host the plugin type would not load or the SDK call would be missing.
+    /// The plugin needs a host of 0.12.0 or later, the first release that ships the SDK 3.19.0 members it relies on
+    /// (<c>PaymentInstruction.Currency</c> and <c>GatewayPaymentStatus.FailureReason</c>): on an older host the plugin type
+    /// would not load or the invoice currency would not be sent.
     /// </summary>
     [Fact]
     public void Manifest_RequiresTheFirstHostThatShipsTheSdk()
     {
         using var manifest = PluginFiles.ReadManifest();
 
-        Assert.Equal("0.10.0", Text(manifest, "minHostVersion"));
+        Assert.Equal("0.12.0", Text(manifest, "minHostVersion"));
     }
 
     /// <summary>The manifest states its permissions: the list is present and holds only names the marketplace knows.</summary>

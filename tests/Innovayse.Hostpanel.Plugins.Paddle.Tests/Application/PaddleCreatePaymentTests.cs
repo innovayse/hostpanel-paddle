@@ -65,6 +65,35 @@ public sealed class PaddleCreatePaymentTests
         Assert.Equal("1050", price.GetProperty("unit_price").GetProperty("amount").GetString());
     }
 
+    /// <summary>The invoice currency the host sends wins over the setting.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task CreatePaymentAsync_ChargesInTheInvoiceCurrency()
+    {
+        var harness = new GatewayHarness(new Dictionary<string, string?> { [PaddleConfigKeys.Currency] = "USD" });
+        harness.Handler.Reply(HttpMethod.Post, "/transactions", HttpStatusCode.Created, PaddleSamples.Created());
+
+        await harness.Gateway.CreatePaymentAsync(Instruction with { Currency = "978" }, CancellationToken.None);
+
+        using var body = JsonDocument.Parse(harness.Handler.Requests.Single().Body);
+        Assert.Equal("EUR", body.RootElement.GetProperty("currency_code").GetString());
+        var price = body.RootElement.GetProperty("items")[0].GetProperty("price");
+        Assert.Equal("EUR", price.GetProperty("unit_price").GetProperty("currency_code").GetString());
+    }
+
+    /// <summary>An invoice currency Paddle does not take is refused before anything is sent.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task CreatePaymentAsync_RefusesAnUnsupportedInvoiceCurrency()
+    {
+        var harness = new GatewayHarness();
+
+        await Assert.ThrowsAsync<ArgumentException>(
+            () => harness.Gateway.CreatePaymentAsync(Instruction with { Currency = "051" }, CancellationToken.None));
+
+        Assert.Empty(harness.Handler.Requests);
+    }
+
     /// <summary>A tax category that is not known is refused before anything is sent.</summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
